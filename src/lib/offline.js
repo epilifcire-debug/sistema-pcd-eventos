@@ -1,0 +1,130 @@
+// Conferência offline: lista do evento + fotos guardadas no aparelho (IndexedDB)
+// e fila das marcações feitas sem internet, enviada quando a conexão volta.
+
+const DB = 'pcd-offline'
+let conexao = null
+
+function abrir() {
+  if (conexao) return conexao
+  conexao = new Promise((resolve, reject) => {
+    const req = indexedDB.open(DB, 1)
+    req.onupgradeneeded = () => {
+      const db = req.result
+      db.createObjectStore('pacotes', { keyPath: 'evento_id' })
+      db.createObjectStore('fotos')
+      db.createObjectStore('fila', { keyPath: 'id', autoIncrement: true })
+    }
+    req.onsuccess = () => resolve(req.result)
+    req.onerror = () => reject(req.error)
+  })
+  return conexao
+}
+
+async function tx(store, modo, fn) {
+  const db = await abrir()
+  return new Promise((resolve, reject) => {
+    const t = db.transaction(store, modo)
+    const s = t.objectStore(store)
+    const r = fn(s)
+    t.oncomplete = () => resolve(r?.result)
+    t.onerror = () => reject(t.error)
+  })
+}
+
+export const listarPacotes = () => tx('pacotes', 'readonly', (s) => s.getAll())
+export const salvarPacote = (p) => tx('pacotes', 'readwrite', (s) => s.put(p))
+export const listarFila = () => tx('fila', 'readonly', (s) => s.getAll())
+export const contarFila = () => tx('fila', 'readonly', (s) => s.count())
+const tirarDaFila = (id) => tx('fila', 'readwrite', (s) => s.delete(id))
+const porNaFila = (item) => tx('fila', 'readwrite', (s) => s.add(item))
+
+const urls = new Map()
+export async function fotoOffline(path) {
+  if (!path) return null
+  if (urls.has(path)) return urls.get(path)
+  const blob = await tx('fotos', 'readonly', (s) => s.get(path)).catch(() => null)
+  if (!blob) return null
+  const u = URL.createObjectURL(blob)
+  urls.set(path, u)
+  return u
+}
+
+// Baixa o pacote do evento: dados das pessoas inscritas + fotos de perfil
+export async function baixarPacote({ evento, inscricoes, pessoaPorId, baixarFoto, aoProgredir }) {
+  const pessoas = {}
+  for (const i of inscricoes) {
+    const p = pessoaPorId[i.pessoa_id]
+    if (p) pessoas[p.id] = p
+  }
+  const comFoto = Object.values(pessoas).filter((p) => p.foto_path)
+  const jaTem = new Set(await tx('fotos', 'readonly', (s) => s.getAllKeys()))
+  const faltam = comFoto.filter((p) => !jaTem.has(p.foto_path))
+  let feito = comFoto.length - faltam.length
+  let falhas = 0
+  aoProgredir?.(feito, comFoto.length)
+  for (let i = 0; i < faltam.length; i += 6) {
+    await Promise.all(faltam.slice(i, i + 6).map(async (p) => {
+      const blob = await baixarFoto(p.foto_path).catch(() => null)
+      if (blob) await tx('fotos', 'readwrite', (s) => s.put(blob, p.foto_path))
+      else falhas++
+      feito++
+    }))
+    aoProgredir?.(feito, comFoto.length)
+  }
+  const pacote = { evento_id: evento.id, evento, inscricoes, pessoas: Object.values(pessoas), baixado_em: new Date().toISOString() }
+  await salvarPacote(pacote)
+  return { pacote, falhas }
+}
+
+// Aplica uma marcação na inscrição guardada no pacote
+export function aplicarNoPacote(pacote, r) {
+  const idx = pacote.inscricoes.findIndex((i) => i.pessoa_id === r.pessoa_id && i.evento_id === r.evento_id)
+  if (idx === -1) return pacote
+  const inscricoes = pacote.inscricoes.slice()
+  inscricoes[idx] = { ...inscricoes[idx], ...r }
+  return { ...pacote, inscricoes }
+}
+
+// Marcação sem internet: muda o pacote e entra na fila
+export async function marcarOffline(pacote, { tipo, pessoa_id, evento_id, valor, por }) {
+  const em = new Date().toISOString()
+  const c = tipo === 'abada' ? 'abada' : 'conferido'
+  const atual = pacote.inscricoes.find((i) => i.pessoa_id === pessoa_id && i.evento_id === evento_id)
+  if (!atual) throw new Error('pessoa não inscrita neste evento')
+  const mudanca = valor
+    ? { [c]: true, [`${c}_em`]: atual[`${c}_em`] || em, [`${c}_por`]: atual[`${c}_por`] || por, pendente: true }
+    : { [c]: false, [`${c}_em`]: null, [`${c}_por`]: null, pendente: true }
+  const novo = aplicarNoPacote(pacote, { pessoa_id, evento_id, ...mudanca })
+  await porNaFila({ tipo, pessoa_id, evento_id, valor, em })
+  await salvarPacote(novo)
+  return { pacote: novo, inscricao: novo.inscricoes.find((i) => i.pessoa_id === pessoa_id && i.evento_id === evento_id) }
+}
+
+// Recusas definitivas do banco (regra de permissão): não adianta reenviar
+const RECUSA = /leitor não pode|sem acesso|sem permissão|não inscrita/i
+
+// Envia a fila em ordem. Recusa definitiva descarta o item; qualquer outro erro para e tenta depois.
+export async function sincronizar(enviar) {
+  const fila = (await listarFila()).sort((a, b) => a.id - b.id)
+  let enviados = 0
+  const recusados = []
+  for (const item of fila) {
+    try {
+      await enviar(item)
+      await tirarDaFila(item.id)
+      enviados++
+    } catch (e) {
+      if (!RECUSA.test(e.message)) break // rede, sessão expirada, banco desatualizado… fica na fila
+      recusados.push(e.message)
+      await tirarDaFila(item.id)
+    }
+  }
+  return { enviados, recusados, restantes: fila.length - enviados - recusados.length }
+}
+
+// Logout: nada de dados pessoais fica no aparelho
+export async function apagarTudo() {
+  await Promise.all(['pacotes', 'fotos', 'fila'].map((s) => tx(s, 'readwrite', (st) => st.clear())))
+  urls.forEach((u) => URL.revokeObjectURL(u))
+  urls.clear()
+}

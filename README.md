@@ -102,3 +102,13 @@ select cron.schedule('pcd-expiradas', '0 7 * * *', $$select public.cancelar_insc
 | Leitor | Só Conferidos e/ou Abadá (conforme marcado), sem desfazer |
 
 <sub>by: efcsys</sub>
+
+## Conferência offline (v1.1.0)
+Para o dia do evento, caso a internet caia na entrada:
+1. **Antes do evento (com internet):** abra **Conferidos** (ou **Abadá**), escolha o evento e toque em **Baixar para offline**. Baixa só as pessoas inscritas naquele evento, com a foto de perfil. Faça isso em cada aparelho que vai conferir.
+2. **Sem internet:** o app abre direto na conferência (mesmo login), mostra a faixa laranja "Sem internet — modo offline" e as conferências ficam marcadas como "aguardando envio".
+3. **A internet voltou:** o envio é automático, com o **horário real** de cada conferência.
+- Se o mesmo PCD for conferido em dois aparelhos, fica valendo o primeiro horário.
+- Não dá para sair (logout) enquanto houver conferências não enviadas. Ao sair, a lista e as fotos baixadas são apagadas do aparelho.
+- Banco: rode `supabase/migrations/004_offline.sql` uma vez no SQL Editor.
+- Teste da lógica offline: `npm run teste:offline`.

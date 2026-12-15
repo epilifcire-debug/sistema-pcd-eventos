@@ -2,6 +2,12 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { supabase, buscarTudo } from './supabase'
 import { hojeSP } from './utils'
 import { driveStatus } from './drive'
+import { listarPacotes, baixarPacote, marcarOffline, aplicarNoPacote, salvarPacote, sincronizar, contarFila, apagarTudo } from './offline'
+
+const PERFIL = 'pcd_perfil'
+const lerPerfilSalvo = () => { try { return JSON.parse(localStorage.getItem(PERFIL)) } catch { return null } }
+// existe login do Supabase guardado neste aparelho?
+const temLoginSalvo = () => { try { return Object.keys(localStorage).some((k) => k.startsWith('sb-') && k.endsWith('-auth-token')) } catch { return false } }
 
 const Ctx = createContext(null)
 export const useApp = () => useContext(Ctx)
@@ -21,6 +27,9 @@ export function AppProvider({ children }) {
   const [recuperacao, setRecuperacao] = useState(false)
   const [drive, setDrive] = useState({ conectado: false })
   const carregarDrive = useCallback(async () => setDrive(await driveStatus()), [])
+  const [online, setOnline] = useState(() => navigator.onLine)
+  const [pacotes, setPacotes] = useState([])
+  const [pendentes, setPendentes] = useState(0)
   const toastTimer = useRef(null)
 
   const avisar = useCallback((msg, tipo = 'ok') => {
@@ -31,7 +40,12 @@ export function AppProvider({ children }) {
 
   // ---------- Sessão ----------
   useEffect(() => {
-    supabase.auth.getSession().then(({ data }) => setSession(data.session))
+    supabase.auth.getSession().then(({ data }) => {
+      // sem internet: entra com o login e o perfil guardados no aparelho
+      const salvo = lerPerfilSalvo()
+      if (!data.session && !navigator.onLine && salvo && temLoginSalvo()) setSession({ user: { id: salvo.id }, offline: true })
+      else setSession(data.session)
+    })
     const { data: sub } = supabase.auth.onAuthStateChange((ev, s) => {
       setSession(s)
       if (ev === 'PASSWORD_RECOVERY') setRecuperacao(true)
@@ -41,7 +55,10 @@ export function AppProvider({ children }) {
 
   const carregarPerfil = useCallback(async () => {
     if (!session) return setProfile(null)
-    const { data } = await supabase.from('profiles').select('*').eq('id', session.user.id).maybeSingle()
+    const { data, error } = await supabase.from('profiles').select('*').eq('id', session.user.id).maybeSingle()
+    const salvo = lerPerfilSalvo()
+    if (error && salvo?.id === session.user.id) return setProfile(salvo) // sem internet
+    if (data) try { localStorage.setItem(PERFIL, JSON.stringify(data)) } catch { /* sem storage */ }
     setProfile(data || { semPerfil: true })
   }, [session])
   useEffect(() => { carregarPerfil() }, [carregarPerfil])
@@ -59,7 +76,7 @@ export function AppProvider({ children }) {
       setPessoas(pe)
       setInscricoes(ins)
     } catch (e) {
-      avisar('Erro ao carregar dados: ' + e.message, 'erro')
+      if (navigator.onLine) avisar('Erro ao carregar dados: ' + e.message, 'erro')
     } finally {
       setCarregando(false)
     }
@@ -97,19 +114,87 @@ export function AppProvider({ children }) {
       return c
     })
 
+  // ---------- Offline ----------
+  const atualizarPendentes = useCallback(() => contarFila().then(setPendentes).catch(() => {}), [])
+  useEffect(() => {
+    listarPacotes().then(setPacotes).catch(() => {})
+    atualizarPendentes()
+  }, [atualizarPendentes])
+
+  const sincronizarAgora = useCallback(async () => {
+    if (!navigator.onLine) return
+    const { enviados, recusados } = await sincronizar(async (it) => {
+      const { error } = await supabase.rpc(it.tipo === 'abada' ? 'marcar_abada' : 'marcar_conferido',
+        { p_pessoa: it.pessoa_id, p_evento: it.evento_id, p_valor: it.valor, p_em: it.em })
+      if (error) throw new Error(error.message)
+    })
+    const faltam = await contarFila().catch(() => 1)
+    await atualizarPendentes()
+    if (!faltam) { // tudo enviado: tira o "aguardando envio" das cópias offline
+      const limpos = (await listarPacotes()).map((p) => ({ ...p, inscricoes: p.inscricoes.map(({ pendente, ...i }) => i) }))
+      await Promise.all(limpos.map(salvarPacote))
+      setPacotes(limpos)
+    }
+    if (enviados) { avisar(`${enviados} marcação(ões) offline enviada(s)`); recarregar() }
+    if (recusados.length) avisar(`${recusados.length} marcação(ões) recusada(s): ${recusados[0]}`, 'erro')
+  }, [atualizarPendentes, avisar, recarregar])
+
+  useEffect(() => {
+    const on = () => { setOnline(true); sincronizarAgora() }
+    const off = () => setOnline(false)
+    window.addEventListener('online', on)
+    window.addEventListener('offline', off)
+    return () => { window.removeEventListener('online', on); window.removeEventListener('offline', off) }
+  }, [sincronizarAgora])
+  useEffect(() => { if (profile && !profile.semPerfil && online) sincronizarAgora() }, [profile, online, sincronizarAgora])
+
+  // sem internet, as telas de conferência usam os pacotes baixados
+  const usarPacotes = !online && pacotes.length > 0
+  const evEf = useMemo(() => (usarPacotes ? pacotes.map((p) => p.evento) : eventos), [usarPacotes, pacotes, eventos])
+  const peEf = useMemo(() => (usarPacotes ? pacotes.flatMap((p) => p.pessoas) : pessoas), [usarPacotes, pacotes, pessoas])
+  const inEf = useMemo(() => (usarPacotes ? pacotes.flatMap((p) => p.inscricoes) : inscricoes), [usarPacotes, pacotes, inscricoes])
+
+  async function baixarOffline(eventoId, aoProgredir) {
+    const evento = eventos.find((e) => e.id === eventoId)
+    const ins = inscricoes.filter((i) => i.evento_id === eventoId && (contaNoEvento(i) || i.conferido))
+    const { pacote, falhas } = await baixarPacote({
+      evento: { id: evento.id, nome: evento.nome, data: evento.data, ativo: evento.ativo },
+      inscricoes: ins,
+      pessoaPorId,
+      baixarFoto: async (path) => {
+        const { data, error } = await supabase.storage.from('fotos').download(path)
+        if (error) throw error
+        return data
+      },
+      aoProgredir,
+    })
+    setPacotes((ps) => [...ps.filter((p) => p.evento_id !== eventoId), pacote])
+    return { pacote, falhas }
+  }
+
+  async function sair() {
+    const n = await contarFila().catch(() => 0)
+    if (n) return avisar(`Há ${n} conferência(s) offline ainda não enviada(s). Conecte à internet antes de sair.`, 'erro')
+    await apagarTudo().catch(() => {})
+    try { localStorage.removeItem(PERFIL) } catch { /* sem storage */ }
+    setPacotes([])
+    await supabase.auth.signOut({ scope: navigator.onLine ? 'global' : 'local' })
+    setSession(null)
+  }
+
   // ---------- Índices ----------
-  const eventoPorId = useMemo(() => Object.fromEntries(eventos.map((e) => [e.id, e])), [eventos])
-  const pessoaPorId = useMemo(() => Object.fromEntries(pessoas.map((p) => [p.id, p])), [pessoas])
+  const eventoPorId = useMemo(() => Object.fromEntries(evEf.map((e) => [e.id, e])), [evEf])
+  const pessoaPorId = useMemo(() => Object.fromEntries(peEf.map((p) => [p.id, p])), [peEf])
   const inscPorPessoa = useMemo(() => {
     const m = {}
-    for (const i of inscricoes) (m[i.pessoa_id] ||= []).push(i)
+    for (const i of inEf) (m[i.pessoa_id] ||= []).push(i)
     return m
-  }, [inscricoes])
+  }, [inEf])
   const inscPorEvento = useMemo(() => {
     const m = {}
-    for (const i of inscricoes) (m[i.evento_id] ||= []).push(i)
+    for (const i of inEf) (m[i.evento_id] ||= []).push(i)
     return m
-  }, [inscricoes])
+  }, [inEf])
 
   // eventos em que a pessoa está inscrita (ativos)
   const eventosAtivosDaPessoa = useCallback(
@@ -185,10 +270,27 @@ export function AppProvider({ children }) {
   }
 
   async function marcar(tipo, pessoaId, eventoId, valor) {
+    const pacote = pacotes.find((p) => p.evento_id === eventoId)
+    const offline = async () => {
+      if (!pacote) throw new Error('Sem internet e este evento não foi baixado para offline')
+      const r = await marcarOffline(pacote, { tipo, pessoa_id: pessoaId, evento_id: eventoId, valor, por: profile?.nome || '' })
+      setPacotes((ps) => ps.map((p) => (p.evento_id === eventoId ? r.pacote : p)))
+      aplicarInscricao(r.inscricao)
+      await atualizarPendentes()
+      return r.inscricao
+    }
+    if (!navigator.onLine) return offline()
     const fn = tipo === 'abada' ? 'marcar_abada' : 'marcar_conferido'
     const { data, error } = await supabase.rpc(fn, { p_pessoa: pessoaId, p_evento: eventoId, p_valor: valor })
+    // internet "ligada" mas sem resposta (rede do evento instável): guarda na fila
+    if (error && pacote && /fetch|network|Failed/i.test(error.message)) return offline()
     if (error) throw error
     aplicarInscricao(data)
+    if (pacote) { // mantém a cópia offline em dia
+      const novo = aplicarNoPacote(pacote, data)
+      salvarPacote(novo).catch(() => {})
+      setPacotes((ps) => ps.map((p) => (p.evento_id === eventoId ? novo : p)))
+    }
     return data
   }
 
@@ -215,7 +317,8 @@ export function AppProvider({ children }) {
   const valor = {
     session, profile, role, carregarPerfil,
     isAdmin: role === 'admin', isStaff: role === 'admin' || role === 'user', isLeitor: role === 'leitor',
-    eventos, pessoas, inscricoes, carregando, recarregar,
+    eventos: evEf, pessoas: peEf, inscricoes: inEf, carregando, recarregar,
+    online, pacotes, pendentes, baixarOffline, sincronizarAgora, sair,
     eventoPorId, pessoaPorId, inscPorPessoa, inscPorEvento, eventosAtivosDaPessoa, eventosDisponiveis,
     salvarPessoa, excluirPessoa, marcar, salvarEvento, excluirEvento,
     toast, avisar, recuperacao, setRecuperacao, drive, carregarDrive,

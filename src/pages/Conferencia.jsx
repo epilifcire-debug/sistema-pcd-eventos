@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useState } from 'react'
-import { ClipboardCheck, Shirt, Search, Check, Undo2 } from 'lucide-react'
+import { ClipboardCheck, Shirt, Search, Check, Undo2, Download, WifiOff, CloudOff } from 'lucide-react'
 import { useApp, contaNoEvento } from '../lib/store'
-import { normalizar, soDigitos, dataBR, hojeSP, hora, cx } from '../lib/utils'
+import { normalizar, soDigitos, dataBR, dataHora, hojeSP, hora, cx } from '../lib/utils'
 import { Badge, Botao, Card, Contador, Foto, Modal, Selecao, Titulo, Vazio, inputCls } from '../components/ui'
 
 // Página única para "Conferidos" (check-in) e "Abadá" (retirada)
 export default function Conferencia({ tipo }) {
-  const { eventos, inscPorEvento, pessoaPorId, eventoPorId, inscPorPessoa, marcar, isLeitor, avisar } = useApp()
+  const { eventos, inscPorEvento, pessoaPorId, eventoPorId, inscPorPessoa, marcar, isLeitor, avisar, online, pacotes, baixarOffline } = useApp()
   const ehAbada = tipo === 'abada'
   const campo = ehAbada ? 'abada' : 'conferido'
   const campoEm = ehAbada ? 'abada_em' : 'conferido_em'
@@ -30,6 +30,20 @@ export default function Conferencia({ tipo }) {
   const [filtro, setFiltro] = useState('todos')
   const [ocupado, setOcupado] = useState(null)
   const [foto, setFoto] = useState(null)
+  const [baixando, setBaixando] = useState(null)
+  const pacote = pacotes.find((p) => p.evento_id === eventoId)
+
+  async function baixar() {
+    setBaixando({ feito: 0, total: 0 })
+    try {
+      const { pacote: p, falhas } = await baixarOffline(eventoId, (feito, total) => setBaixando({ feito, total }))
+      avisar(falhas ? `Lista salva, mas ${falhas} foto(s) não baixaram. Tente de novo.` : `Pronto para offline: ${p.inscricoes.length} pessoas com foto.`, falhas ? 'erro' : 'ok')
+    } catch (e) {
+      avisar('Erro ao baixar: ' + e.message, 'erro')
+    } finally {
+      setBaixando(null)
+    }
+  }
 
   const lista = useMemo(() => {
     if (!eventoId) return []
@@ -76,6 +90,22 @@ export default function Conferencia({ tipo }) {
             <option key={e.id} value={e.id}>{e.nome}{e.data ? ` — ${dataBR(e.data)}` : ''}{!e.ativo ? ' (inativo)' : ''}</option>
           ))}
         </Selecao>
+        {eventoId && (
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-gray-50 px-3 py-2 text-xs dark:bg-gray-900">
+            <span className={cx('flex items-center gap-1.5', pacote ? 'text-green-700 dark:text-green-400' : 'text-gray-500')}>
+              {online ? (pacote ? <Download className="h-3.5 w-3.5" /> : <CloudOff className="h-3.5 w-3.5" />) : <WifiOff className="h-3.5 w-3.5" />}
+              {pacote
+                ? `Disponível offline · baixado em ${dataHora(pacote.baixado_em)} · ${pacote.inscricoes.length} pessoas`
+                : 'Este evento ainda não foi baixado para usar sem internet'}
+            </span>
+            {online && (
+              <Botao v="contorno" className="!px-3 !py-1.5 text-xs" carregando={!!baixando} onClick={baixar}>
+                <Download className="h-3.5 w-3.5" />
+                {baixando ? (baixando.total ? `Fotos ${baixando.feito}/${baixando.total}` : 'Baixando…') : pacote ? 'Atualizar lista offline' : 'Baixar para offline'}
+              </Botao>
+            )}
+          </div>
+        )}
         <div className="relative">
           <Search className="absolute left-3 top-2.5 h-4 w-4 text-gray-400" />
           <input className={inputCls + ' pl-9'} placeholder="Buscar por nome ou CPF" value={busca} onChange={(e) => setBusca(e.target.value)} />
@@ -105,6 +135,7 @@ export default function Conferencia({ tipo }) {
               <div className="min-w-0 flex-1">
                 <div className="truncate font-medium">{p.nome}</div>
                 <div className="text-xs text-gray-500">{p.cpf}{p.acompanhante ? ` · Acomp.: ${p.acompanhante}` : ''}</div>
+                {i.pendente && <div className="text-[11px] text-amber-600">⏳ aguardando envio</div>}
                 {feito && (
                   <div className="text-xs text-green-700 dark:text-green-400">
                     {i[campoEm] ? `${ehAbada ? 'Retirado' : 'Confirmado'} às ${hora(i[campoEm])}` : 'Sem horário registrado'}

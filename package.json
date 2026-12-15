@@ -1,13 +1,14 @@
 {
   "name": "sistema-pcd-eventos",
   "private": true,
-  "version": "1.0.0",
+  "version": "1.1.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
-    "importar": "node scripts/importar-backup.mjs"
+    "importar": "node scripts/importar-backup.mjs",
+    "teste:offline": "node scripts/teste-offline.mjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.45.0",
@@ -20,6 +21,7 @@
   "devDependencies": {
     "@vitejs/plugin-react": "^4.3.1",
     "autoprefixer": "^10.4.20",
+    "fake-indexeddb": "^6.2.9",
     "postcss": "^8.4.41",
     "tailwindcss": "^3.4.10",
     "vite": "^5.4.2",

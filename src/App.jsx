@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import {
   Users, UserPlus, CalendarDays, Calendar, ClipboardCheck, Shirt, BarChart3, Database, Printer, UserCog,
-  LogOut, Sun, Moon, RefreshCw, CheckCircle2, AlertCircle, Settings,
+  LogOut, Sun, Moon, RefreshCw, CheckCircle2, AlertCircle, Settings, WifiOff, CloudUpload,
 } from 'lucide-react'
 import { useApp } from './lib/store'
 import { supabase } from './lib/supabase'
@@ -133,7 +133,10 @@ export default function App() {
   const hash = useHash()
   const [escuro, setEscuro] = useTema()
 
-  const permitidos = useMemo(() => (profile && !profile.semPerfil ? MENU.filter((m) => m.pode(app)) : []), [profile, app])
+  // sem internet só a conferência funciona (com os eventos baixados)
+  const permitidos = useMemo(() => (profile && !profile.semPerfil
+    ? MENU.filter((m) => m.pode(app) && (app.online || ['Conferidos', 'RetiradaAbada'].includes(m.id)))
+    : []), [profile, app])
   const atual = permitidos.find((m) => m.id === hash) || permitidos[0]
 
   useEffect(() => {
@@ -150,7 +153,7 @@ export default function App() {
       <div className="grid min-h-screen place-items-center p-4 text-center">
         <div>
           <p className="mb-4 text-gray-600">Sua conta não tem acesso ao sistema. Fale com um administrador.</p>
-          <Botao v="secundario" onClick={() => supabase.auth.signOut()}>Sair</Botao>
+          <Botao v="secundario" onClick={app.sair}>Sair</Botao>
         </div>
       </div>
     )
@@ -175,7 +178,7 @@ export default function App() {
               <button title="Tema" onClick={() => setEscuro(!escuro)} className="rounded-lg bg-white/10 p-2 hover:bg-white/20">
                 {escuro ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
               </button>
-              <button onClick={() => supabase.auth.signOut()} className="flex items-center gap-1 rounded-lg bg-white/10 px-3 py-2 text-sm hover:bg-white/20">
+              <button onClick={app.sair} className="flex items-center gap-1 rounded-lg bg-white/10 px-3 py-2 text-sm hover:bg-white/20">
                 <LogOut className="h-4 w-4" /> Sair
               </button>
             </div>
@@ -198,11 +201,22 @@ export default function App() {
           </nav>
         </div>
       </header>
-      {app.isStaff && <div className="no-print"><StatsBar /></div>}
+      {(!app.online || app.pendentes > 0) && (
+        <div className={cx('no-print flex items-center justify-center gap-2 px-4 py-2 text-center text-sm font-medium text-white', app.online ? 'bg-blue-600' : 'bg-amber-600')}>
+          {app.online ? <CloudUpload className="h-4 w-4 shrink-0" /> : <WifiOff className="h-4 w-4 shrink-0" />}
+          {app.online
+            ? `Enviando ${app.pendentes} conferência(s) feitas offline…`
+            : `Sem internet — modo offline${app.pacotes.length ? '' : ' (nenhum evento baixado)'}${app.pendentes ? ` · ${app.pendentes} aguardando envio` : ''}`}
+        </div>
+      )}
+      {app.isStaff && app.online && <div className="no-print"><StatsBar /></div>}
       <main key={atual?.id} className="mx-auto max-w-6xl p-3 sm:p-6 animate-[entrar_.25s_ease-out]">
         {Pagina && <Pagina />}
       </main>
-      <footer className="no-print pb-6 pt-2 text-center text-xs text-gray-400">by: efcsys</footer>
+      <footer className="no-print pb-6 pt-2 text-center text-xs text-gray-400">
+        <a href="https://www.efcsys.com" target="_blank" rel="noreferrer" className="hover:text-gray-600">by: efcsys</a>
+        <div className="mt-0.5 text-[10px] opacity-70">v{__APP_VERSION__}</div>
+      </footer>
       <Toast />
     </div>
   )

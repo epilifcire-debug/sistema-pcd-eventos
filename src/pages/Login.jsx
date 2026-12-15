@@ -40,7 +40,10 @@ export default function Login() {
           <Botao className="w-full" carregando={ok}>Entrar</Botao>
         </form>
         <button onClick={esqueci} className="mt-3 w-full text-center text-xs text-purple-600 hover:underline">Esqueci minha senha</button>
-        <p className="mt-6 text-center text-xs text-gray-400">by: efcsys</p>
+        <p className="mt-6 text-center text-xs text-gray-400">
+          <a href="https://www.efcsys.com" target="_blank" rel="noreferrer" className="hover:text-gray-600">by: efcsys</a>
+          <span className="mt-0.5 block text-[10px] opacity-70">v{__APP_VERSION__}</span>
+        </p>
       </Card>
     </div>
   )
