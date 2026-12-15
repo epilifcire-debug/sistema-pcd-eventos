@@ -91,7 +91,8 @@ export default function Usuarios() {
   }, [avisar])
   useEffect(() => { carregar() }, [carregar])
 
-  const podeEditar = (u) => isAdmin || u.role !== 'admin'
+  // admin mexe em todos; o perfil Usuário só em leitores (e na própria conta)
+  const podeEditar = (u) => isAdmin || u.role === 'leitor' || u.id === profile.id
 
   return (
     <div>

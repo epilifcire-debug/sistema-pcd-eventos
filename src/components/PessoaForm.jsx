@@ -58,7 +58,7 @@ export default function PessoaForm({ pessoa, onSalvo }) {
     e.preventDefault()
     if (!f.nome.trim() || !f.cpf.trim()) return avisar('Nome e CPF são obrigatórios', 'erro')
     if (!cpfValido(f.cpf) && !confirm('O CPF parece inválido. Salvar mesmo assim?')) return
-    if (duplicado && !editando) return avisar(`CPF já cadastrado para ${duplicado.nome}. Edite o cadastro existente.`, 'erro')
+    if (duplicado) return avisar(`CPF já cadastrado para ${duplicado.nome}. Edite o cadastro existente.`, 'erro')
 
     setSalvando(true)
     try {
@@ -116,7 +116,10 @@ export default function PessoaForm({ pessoa, onSalvo }) {
       }
       onSalvo?.()
     } catch (err) {
-      avisar('Erro ao salvar: ' + err.message, 'erro')
+      // CPF repetido barrado pelo banco (índice pessoas_cpf_unico, SQL 006)
+      if (err.code === '23505' && /cpf/i.test(err.message + ' ' + (err.details || ''))) {
+        avisar('Este CPF já está cadastrado em outra pessoa. Edite o cadastro existente.', 'erro')
+      } else avisar('Erro ao salvar: ' + err.message, 'erro')
     } finally {
       setSalvando(false)
     }
@@ -238,7 +241,12 @@ export default function PessoaForm({ pessoa, onSalvo }) {
             <label className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-dashed border-gray-300 dark:border-gray-600 px-3 py-2 text-sm hover:bg-gray-50 dark:hover:bg-gray-700">
               <FileUp className="h-4 w-4" /> Anexar arquivo
               <input type="file" multiple accept="image/*,application/pdf" className="hidden"
-                onChange={(e) => { setNovosDocs((n) => [...n, ...e.target.files]); e.target.value = '' }} />
+                onChange={(e) => {
+                  const todos = [...e.target.files]
+                  const ok = todos.filter((a) => a.type === 'application/pdf' || (a.type.startsWith('image/') && a.type !== 'image/svg+xml'))
+                  if (ok.length < todos.length) avisar('Só PDF e foto podem ser anexados. Os outros arquivos foram ignorados.', 'erro')
+                  setNovosDocs((n) => [...n, ...ok]); e.target.value = ''
+                }} />
             </label>
           </div>
           {novosDocs.length > 0 && <p className="text-xs text-gray-500">Os documentos novos são enviados ao salvar o cadastro.</p>}

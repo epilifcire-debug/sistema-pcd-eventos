@@ -6,7 +6,6 @@ import { driveAcao, enviarParaDrive, linkPastaDrive } from '../lib/drive'
 import { dataHora } from '../lib/utils'
 import { Badge, Botao, Card, Confirmar, Titulo } from '../components/ui'
 
-const CONTA = 'caixaspoint@gmail.com'
 
 export default function Configuracoes() {
   const { drive, carregarDrive, pessoas, recarregar, avisar } = useApp()
@@ -27,7 +26,7 @@ export default function Configuracoes() {
   async function conectar() {
     setOcupado(true)
     try {
-      const r = await driveAcao({ action: 'auth_url', email: CONTA })
+      const r = await driveAcao({ action: 'auth_url', email: drive.email || '' })
       window.location.href = (await r.json()).url
     } catch (e) {
       avisar(e.message, 'erro')
@@ -99,7 +98,7 @@ export default function Configuracoes() {
         ) : (
           <div className="space-y-3 text-sm">
             <p className="text-gray-500">
-              Conecte a conta <b>{CONTA}</b>. Enquanto não estiver conectado, os documentos ficam salvos no próprio sistema.
+              Conecte a conta Google da equipe (a mesma usada no Google Cloud). Enquanto não estiver conectado, os documentos ficam salvos no próprio sistema.
             </p>
             <Botao onClick={conectar} carregando={ocupado}><Link2 className="h-4 w-4" /> Conectar Google Drive</Botao>
           </div>

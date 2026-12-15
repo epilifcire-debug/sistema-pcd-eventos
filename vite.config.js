@@ -1,7 +1,8 @@
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 import { VitePWA } from 'vite-plugin-pwa'
-import { readFileSync } from 'node:fs'
+import { readFileSync, writeFileSync, existsSync } from 'node:fs'
+import { resolve } from 'node:path'
 
 const { version } = JSON.parse(readFileSync(new URL('./package.json', import.meta.url)))
 
@@ -11,12 +12,22 @@ export default defineConfig({
   define: { __APP_VERSION__: JSON.stringify(version) },
   plugins: [
     react(),
+    // public/404.html não passa pelo Vite: troca %APP_VERSION% depois do build
+    {
+      name: 'versao-no-404',
+      apply: 'build',
+      writeBundle(opts) {
+        const f = resolve(opts.dir || 'dist', '404.html')
+        if (existsSync(f)) writeFileSync(f, readFileSync(f, 'utf8').replaceAll('%APP_VERSION%', version))
+      },
+    },
     VitePWA({
       registerType: 'prompt',
       includeAssets: ['icon-192.png', 'icon-512.png', 'logos/*.png'],
       manifest: {
         name: 'Sistema PCD Eventos',
         short_name: 'PCD Eventos',
+        lang: 'pt-BR',
         description: 'Cadastro, conferência e relatórios de PCD em eventos',
         theme_color: '#8338ec',
         background_color: '#f3f4f6',

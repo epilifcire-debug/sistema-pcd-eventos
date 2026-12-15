@@ -33,6 +33,7 @@ export function NaoEncontrado() {
       <a href="#" className={btn + ' mt-5 bg-gradient-to-r from-purple-600 to-pink-500 text-white'}>
         <Home className="h-4 w-4" /> Voltar ao início
       </a>
+      <span className="mt-4 block text-[10px] text-gray-400 opacity-70">v{__APP_VERSION__}</span>
     </div>
   )
 }

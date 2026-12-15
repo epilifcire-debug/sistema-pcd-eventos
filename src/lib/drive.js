@@ -1,5 +1,9 @@
 // Documentos no Google Drive (via Edge Function google-drive)
 import { supabase, urlDocumento } from './supabase'
+import { baixarArquivo } from './utils'
+
+// tipos de documento aceitos (mesma lista da Edge Function google-drive)
+export const TIPOS_SEGUROS = ['application/pdf', 'image/jpeg', 'image/png', 'image/webp', 'image/gif', 'image/heic', 'image/heif']
 
 const BASE = `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/google-drive`
 
@@ -63,7 +67,16 @@ export async function abrirDocumento(doc) {
     let url
     if (doc.drive_id) {
       const r = await driveAcao({ action: 'download', id: doc.drive_id })
-      url = URL.createObjectURL(await r.blob())
+      // Só PDF e foto abrem na tela. Qualquer outro tipo (HTML, SVG…) poderia rodar código
+      // dentro do sistema com a sessão de quem abriu, então vira download.
+      const tipo = (r.headers.get('content-type') || '').split(';')[0].trim().toLowerCase()
+      const seguro = TIPOS_SEGUROS.includes(tipo)
+      const blob = new Blob([await r.arrayBuffer()], { type: seguro ? tipo : 'application/octet-stream' })
+      if (!seguro) {
+        janela?.close()
+        return baixarArquivo(blob, doc.nome || 'documento')
+      }
+      url = URL.createObjectURL(blob)
     } else {
       url = await urlDocumento(doc.path)
     }

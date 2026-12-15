@@ -1,15 +1,15 @@
 # Documentos no Google Drive — configuração
 
-Conta: **caixaspoint@gmail.com**
+Conta: **a conta Google da equipe** (a mesma em todos os passos abaixo)
 Estrutura no Drive: `Documentos PcD / <Nome do cadastro> / arquivos`
 A foto de perfil continua no Supabase; documentos (PDF e fotos de documento) vão para o Drive.
 
-## 1. Google Cloud (logado como caixaspoint@gmail.com)
+## 1. Google Cloud (logado na conta Google da equipe)
 1. Acesse https://console.cloud.google.com e crie um projeto: **Sistema PCD**.
 2. **APIs e serviços → Biblioteca** → procure **Google Drive API** → **Ativar**.
 3. **Google Auth Platform** (ou "Tela de consentimento OAuth"):
    - Tipo de usuário: **Externo**
-   - Nome do app: `Sistema PCD Eventos` · e-mail de suporte: caixaspoint@gmail.com
+   - Nome do app: `Sistema PCD Eventos` · e-mail de suporte: o da conta da equipe
    - **Acesso a dados / Escopos** → adicione `.../auth/drive.file` (e `openid`, `email`)
    - **Público-alvo** → clique em **Publicar app** (status "Em produção").
      Sem publicar, a conexão expira a cada 7 dias.
@@ -34,7 +34,7 @@ A foto de perfil continua no Supabase; documentos (PDF e fotos de documento) vã
 
 ## 3. Sistema
 1. Envie o código (`git add .` → `git commit` → `git push`) e espere o deploy.
-2. Entre como admin → **Configurações** → **Conectar Google Drive** → escolha caixaspoint@gmail.com → **Permitir**.
+2. Entre como admin → **Configurações** → **Conectar Google Drive** → escolha a conta da equipe → **Permitir**.
    Se aparecer "O Google não verificou este app", clique em **Avançado → Acessar Sistema PCD Eventos** (é o seu próprio app).
 3. Volta para o sistema com "Google Drive conectado!".
 4. (Opcional) Ainda em Configurações → **Enviar para o Google Drive** os documentos antigos.

@@ -27,6 +27,9 @@ const REDIRECT = `${SUPABASE_URL}/functions/v1/google-drive`;
 const RAIZ = "Documentos PcD";
 const PASTA = "application/vnd.google-apps.folder";
 const API = "https://www.googleapis.com/drive/v3";
+// Só PDF e fotos. HTML, SVG e outros tipos poderiam rodar código quando abertos no sistema.
+const TIPOS_SEGUROS = ["application/pdf", "image/jpeg", "image/png", "image/webp", "image/gif", "image/heic", "image/heif"];
+const tipoSeguro = (t?: string | null) => TIPOS_SEGUROS.includes((t || "").split(";")[0].trim().toLowerCase());
 
 const db = createClient(SUPABASE_URL, SERVICE, { auth: { persistSession: false } });
 
@@ -149,7 +152,7 @@ async function quemChama(req: Request) {
   const { data } = await db.auth.getUser(token);
   if (!data?.user) return null;
   const { data: perfil } = await db.from("profiles").select("*").eq("id", data.user.id).single();
-  return perfil && perfil.ativo ? perfil : null;
+  return perfil && perfil.ativo && !perfil.trocar_senha ? perfil : null; // senha provisória: sem acesso
 }
 
 async function config() {
@@ -213,6 +216,8 @@ Deno.serve(async (req) => {
       const pasta_id = String(fd.get("pasta_id") || "") || undefined;
       const arquivos = fd.getAll("arquivos").filter((a) => a instanceof File) as File[];
       if (!pessoa_id || !nome) return json({ error: "cadastro sem id ou nome" }, 400);
+      const recusado = arquivos.find((a) => !tipoSeguro(a.type));
+      if (recusado) return json({ error: `Tipo de arquivo não aceito: ${recusado.name}. Envie PDF ou foto.` }, 400);
 
       const cfg = await config();
       const token = await tokenDeAcesso(cfg.refresh_token);
@@ -252,13 +257,17 @@ Deno.serve(async (req) => {
     const token = await tokenDeAcesso(cfg.refresh_token);
 
     if (body.action === "download") {
+      // documentos (RG, laudo, CID) são só da equipe; o leitor da portaria não abre
+      if (!staff) return json({ error: "sem permissão" }, 403);
       const meta = await (await g(token, `${API}/files/${encodeURIComponent(body.id)}?fields=name,mimeType`)).json();
       const arq = await g(token, `${API}/files/${encodeURIComponent(body.id)}?alt=media`);
+      const seguro = tipoSeguro(meta.mimeType);
       return new Response(arq.body, {
         headers: {
           ...cors,
-          "Content-Type": meta.mimeType || "application/octet-stream",
-          "Content-Disposition": `inline; filename*=UTF-8''${encodeURIComponent(meta.name || "documento")}`,
+          "Content-Type": seguro ? meta.mimeType : "application/octet-stream",
+          "Content-Disposition": `${seguro ? "inline" : "attachment"}; filename*=UTF-8''${encodeURIComponent(meta.name || "documento")}`,
+          "X-Content-Type-Options": "nosniff",
         },
       });
     }
@@ -272,6 +281,7 @@ Deno.serve(async (req) => {
     }
 
     if (body.action === "listar") {
+      if (!staff) return json({ error: "sem permissão" }, 403);
       const q = `'${aspas(body.pasta_id)}' in parents and trashed = false`;
       const u = `${API}/files?q=${encodeURIComponent(q)}&fields=files(id,name,mimeType,size,createdTime)&orderBy=createdTime&pageSize=100`;
       const d = await (await g(token, u)).json();

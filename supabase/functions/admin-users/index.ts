@@ -24,15 +24,20 @@ Deno.serve(async (req) => {
     if (!who?.user) return json({ error: "não autenticado" }, 401);
     const { data: me } = await admin.from("profiles").select("*").eq("id", who.user.id).single();
     if (!me || !me.ativo || !["admin", "user"].includes(me.role)) return json({ error: "sem permissão" }, 403);
+    if (me.trocar_senha) return json({ error: "troque a senha provisória antes de continuar" }, 403);
 
     const body = await req.json();
     const { action } = body;
     const roles = ["admin", "user", "leitor"];
 
+    // Admin mexe em todos. O perfil "user" só mexe em contas de leitor (e no próprio nome):
+    // assim ele não consegue trocar a senha de outro usuário da equipe e entrar como ele.
     const podeMexer = async (id: string) => {
       const { data: alvo } = await admin.from("profiles").select("role").eq("id", id).single();
       if (!alvo) throw new Error("usuário não encontrado");
-      if (alvo.role === "admin" && me.role !== "admin") throw new Error("somente admin altera administradores");
+      if (me.role === "admin") return;
+      if (alvo.role === "admin") throw new Error("somente admin altera administradores");
+      if (alvo.role !== "leitor" && id !== me.id) throw new Error("somente admin altera contas de usuário da equipe");
     };
 
     if (action === "create") {

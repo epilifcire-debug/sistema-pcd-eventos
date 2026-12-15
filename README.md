@@ -112,3 +112,17 @@ Para o dia do evento, caso a internet caia na entrada:
 - Não dá para sair (logout) enquanto houver conferências não enviadas. Ao sair, a lista e as fotos baixadas são apagadas do aparelho.
 - Banco: rode `supabase/migrations/004_offline.sql` uma vez no SQL Editor.
 - Teste da lógica offline: `npm run teste:offline`.
+
+## Segurança (v1.3.0)
+- **Chaves:** o `.env.example` vai para o GitHub e só tem exemplos. Chaves de verdade ficam no `.env` (fora do Git) e nos secrets do GitHub/Supabase.
+- **Leitor (portaria):** só recebe nome, CPF, foto e acompanhante das pessoas inscritas em eventos ativos, e não abre documentos. Banco: rode `supabase/migrations/005_seguranca_leitor.sql` uma vez no SQL Editor, **depois** de publicar a v1.3.0 (antes disso o app usa o caminho antigo).
+- **Documentos:** só PDF e foto são aceitos; qualquer outro tipo baixa em vez de abrir na tela. Republique a Edge Function `google-drive`.
+- **Perfil Usuário:** não vê Backup (exportar/importar JSON) e só edita ou redefine senha de leitores. Republique a Edge Function `admin-users`.
+- **Senha provisória:** quem ainda não trocou a senha não lê nem grava nada no banco até trocar (antes era cobrado só na tela).
+- **Cadastro:** salvar uma pessoa e as inscrições dela acontece numa transação só; se algo falhar, nada fica pela metade.
+- **CPF único:** o banco não aceita dois cadastros com o mesmo CPF. Se já existirem repetidos, o SQL avisa e não cria a regra; junte os repetidos e rode de novo.
+- Banco: rode `supabase/migrations/006_reforcos.sql` no SQL Editor **depois** do 005.
+
+**Ordem para publicar a v1.3.0:** 1) enviar o código (o site atualiza sozinho); 2) republicar as Edge Functions `admin-users` e `google-drive`; 3) rodar o SQL 005; 4) rodar o SQL 006.
+
+> A pasta `migrations` pula do 001 para o 003: o app não usa nenhum arquivo 002.

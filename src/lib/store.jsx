@@ -66,12 +66,24 @@ export function AppProvider({ children }) {
   useEffect(() => { carregarPerfil() }, [carregarPerfil])
 
   // ---------- Dados ----------
+  // leitor (portaria) recebe só os dados da conferência (nome, CPF, foto, acompanhante)
+  const papelRef = useRef(null)
+  papelRef.current = profile?.role
+  const carregarPessoas = useCallback(async () => {
+    if (papelRef.current !== 'leitor') return buscarTudo('pessoas', '*', 'nome')
+    const { data, error } = await supabase.rpc('pessoas_conferencia')
+    if (!error) return data || []
+    // banco ainda sem o SQL 005: segue o caminho antigo
+    if (error.code === 'PGRST202' || /could not find the function/i.test(error.message)) return buscarTudo('pessoas', '*', 'nome')
+    throw error
+  }, [])
+
   const recarregar = useCallback(async () => {
     setCarregando(true)
     try {
       const [ev, pe, ins] = await Promise.all([
         buscarTudo('eventos', '*', 'created_at'),
-        buscarTudo('pessoas', '*', 'nome'),
+        carregarPessoas(),
         buscarTudo('inscricoes', '*', 'id'),
       ])
       setEventos(ev.reverse())
@@ -83,7 +95,7 @@ export function AppProvider({ children }) {
       setCarregando(false)
       setDadosProntos(true)
     }
-  }, [avisar])
+  }, [avisar, carregarPessoas])
 
   useEffect(() => {
     if (!profile || profile.semPerfil || !profile.ativo) return
@@ -124,8 +136,7 @@ export function AppProvider({ children }) {
     atualizarPendentes()
   }, [atualizarPendentes])
 
-  const sincronizarAgora = useCallback(async () => {
-    if (!navigator.onLine) return
+  const sincronizarFila = useCallback(async () => {
     const { enviados, recusados } = await sincronizar(async (it) => {
       const { error } = await supabase.rpc(it.tipo === 'abada' ? 'marcar_abada' : 'marcar_conferido',
         { p_pessoa: it.pessoa_id, p_evento: it.evento_id, p_valor: it.valor, p_em: it.em })
@@ -141,6 +152,18 @@ export function AppProvider({ children }) {
     if (enviados) { avisar(`${enviados} marcação(ões) offline enviada(s)`); recarregar() }
     if (recusados.length) avisar(`${recusados.length} marcação(ões) recusada(s): ${recusados[0]}`, 'erro')
   }, [atualizarPendentes, avisar, recarregar])
+
+  // trava: o evento "online" e a mudança de estado chamam juntos; sem ela a fila sairia duas vezes
+  const sincronizando = useRef(false)
+  const sincronizarAgora = useCallback(async () => {
+    if (!navigator.onLine || sincronizando.current) return
+    sincronizando.current = true
+    try {
+      await sincronizarFila()
+    } finally {
+      sincronizando.current = false
+    }
+  }, [sincronizarFila])
 
   useEffect(() => {
     const on = () => { setOnline(true); sincronizarAgora() }
@@ -212,6 +235,20 @@ export function AppProvider({ children }) {
 
   // ---------- Ações ----------
   async function salvarPessoa(dados, eventosSelecionados, existente) {
+    // caminho novo (SQL 006): cadastro + inscrições numa transação só no banco
+    const { data: r, error: erroRpc } = await supabase.rpc('salvar_pessoa', {
+      p_pessoa: dados, p_eventos: eventosSelecionados, p_novo: !existente,
+    })
+    if (!erroRpc) {
+      r.inscricoes.forEach(aplicarInscricao)
+      setPessoas((ps) => {
+        const outros = ps.filter((p) => p.id !== r.pessoa.id)
+        return [...outros, r.pessoa].sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'))
+      })
+      return r.pessoa
+    }
+    // banco ainda sem o SQL 006: segue o caminho antigo, passo a passo
+    if (!(erroRpc.code === 'PGRST202' || /could not find the function/i.test(erroRpc.message))) throw erroRpc
     const { id, ...campos } = dados
     let pessoa
     if (existente) {

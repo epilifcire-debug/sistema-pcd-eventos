@@ -28,6 +28,7 @@ export default function Impressao() {
   const on = (c) => cols.includes(c)
 
   async function exportar() {
+    if (!isAdmin) return
     try {
       const [ev2, pe, ins, hist] = await Promise.all([
         buscarTudo('eventos'), buscarTudo('pessoas'), buscarTudo('inscricoes'), buscarTudo('historico_cancelamento'),
@@ -38,6 +39,7 @@ export default function Impressao() {
   }
 
   async function importar(file) {
+    if (!isAdmin) return
     setImportando(true)
     try {
       const d = JSON.parse(await file.text())
@@ -117,6 +119,7 @@ export default function Impressao() {
       </Card>
 
       <div className="no-print mt-6 grid gap-4 sm:grid-cols-2">
+        {isAdmin && (
         <Card className="p-4">
           <div className="mb-1 font-semibold">Backup</div>
           <p className="mb-3 text-xs text-gray-500">Baixa eventos, cadastros, inscrições e histórico em JSON (as fotos ficam no Supabase Storage).</p>
@@ -129,6 +132,7 @@ export default function Impressao() {
             </label>
           </div>
         </Card>
+        )}
         {isAdmin && (
           <Card className="border border-red-200 p-4 dark:border-red-900">
             <div className="mb-1 flex items-center gap-2 font-semibold text-red-600"><AlertOctagon className="h-4 w-4" /> Resetar sistema</div>
