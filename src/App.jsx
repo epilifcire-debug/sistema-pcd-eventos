@@ -20,7 +20,7 @@ import Usuarios from './pages/Usuarios'
 import Configuracoes from './pages/Configuracoes'
 import { NaoEncontrado } from './pages/Estados'
 import ThemeIconPixel from './components/ThemeIconPixel'
-import { virarEntrada } from './lib/virar'
+import { virarSaida, virarEntrada } from './lib/virar'
 
 const PaginaConferidos = () => <Conferencia tipo="conferido" />
 const PaginaAbada = () => <Conferencia tipo="abada" />
@@ -138,8 +138,18 @@ export default function App() {
   }, [atual, hash, desconhecido])
 
   // transição "virar": o login fica na tela (girado) até o painel estar pronto para terminar o giro
-  const mostrarLogin = !session || app.virar === 'saindo' || (app.virar === 'chegando' && !profile)
+  const mostrarLogin = !session || app.virar === 'saindo'
   const chegando = app.virar === 'chegando' && !mostrarLogin
+  // só gira quando o painel já pode aparecer pronto (perfil + dados carregados)
+  const prontoParaGirar = app.virar === 'saindo' && Boolean(session) && Boolean(profile) &&
+    (profile.semPerfil || !profile.ativo || profile.trocar_senha || app.dadosProntos)
+  useEffect(() => {
+    if (!prontoParaGirar) return
+    virarSaida(document.getElementById('login-tela')).then(() => {
+      window.location.replace('#') // termina o giro na primeira tela (Cadastros para staff)
+      app.setVirar('chegando')
+    })
+  }, [prontoParaGirar]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!chegando) return
     virarEntrada(document.getElementById('app-raiz')).finally(() => app.setVirar(null))

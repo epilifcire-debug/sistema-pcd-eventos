@@ -23,6 +23,7 @@ export function AppProvider({ children }) {
   const [pessoas, setPessoas] = useState([])
   const [inscricoes, setInscricoes] = useState([])
   const [carregando, setCarregando] = useState(false)
+  const [dadosProntos, setDadosProntos] = useState(false) // 1ª carga terminou: libera o giro do login
   const [toast, setToast] = useState(null)
   const [recuperacao, setRecuperacao] = useState(false)
   const [drive, setDrive] = useState({ conectado: false })
@@ -80,6 +81,7 @@ export function AppProvider({ children }) {
       if (navigator.onLine) avisar('Erro ao carregar dados: ' + e.message, 'erro')
     } finally {
       setCarregando(false)
+      setDadosProntos(true)
     }
   }, [avisar])
 
@@ -319,7 +321,7 @@ export function AppProvider({ children }) {
     session, profile, role, carregarPerfil,
     isAdmin: role === 'admin', isStaff: role === 'admin' || role === 'user', isLeitor: role === 'leitor',
     eventos: evEf, pessoas: peEf, inscricoes: inEf, carregando, recarregar,
-    online, pacotes, pendentes, baixarOffline, sincronizarAgora, sair, virar, setVirar,
+    online, pacotes, pendentes, baixarOffline, sincronizarAgora, sair, virar, setVirar, dadosProntos,
     eventoPorId, pessoaPorId, inscPorPessoa, inscPorEvento, eventosAtivosDaPessoa, eventosDisponiveis,
     salvarPessoa, excluirPessoa, marcar, salvarEvento, excluirEvento,
     toast, avisar, recuperacao, setRecuperacao, drive, carregarDrive,
