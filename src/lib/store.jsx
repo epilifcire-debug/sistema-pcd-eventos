@@ -30,6 +30,7 @@ export function AppProvider({ children }) {
   const [online, setOnline] = useState(() => navigator.onLine)
   const [pacotes, setPacotes] = useState([])
   const [pendentes, setPendentes] = useState(0)
+  const [virar, setVirar] = useState(null) // transição do login: null | 'saindo' | 'chegando'
   const toastTimer = useRef(null)
 
   const avisar = useCallback((msg, tipo = 'ok') => {
@@ -318,7 +319,7 @@ export function AppProvider({ children }) {
     session, profile, role, carregarPerfil,
     isAdmin: role === 'admin', isStaff: role === 'admin' || role === 'user', isLeitor: role === 'leitor',
     eventos: evEf, pessoas: peEf, inscricoes: inEf, carregando, recarregar,
-    online, pacotes, pendentes, baixarOffline, sincronizarAgora, sair,
+    online, pacotes, pendentes, baixarOffline, sincronizarAgora, sair, virar, setVirar,
     eventoPorId, pessoaPorId, inscPorPessoa, inscPorEvento, eventosAtivosDaPessoa, eventosDisponiveis,
     salvarPessoa, excluirPessoa, marcar, salvarEvento, excluirEvento,
     toast, avisar, recuperacao, setRecuperacao, drive, carregarDrive,

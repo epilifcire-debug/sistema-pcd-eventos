@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import {
   Users, UserPlus, CalendarDays, Calendar, ClipboardCheck, Shirt, BarChart3, Database, Printer, UserCog,
-  LogOut, Sun, Moon, RefreshCw, CheckCircle2, AlertCircle, Settings, WifiOff, CloudUpload,
+  LogOut, RefreshCw, CheckCircle2, AlertCircle, Settings, WifiOff, CloudUpload,
 } from 'lucide-react'
 import { useApp } from './lib/store'
 import { supabase } from './lib/supabase'
@@ -18,6 +18,9 @@ import BancoDeDados from './pages/BancoDeDados'
 import Impressao from './pages/Impressao'
 import Usuarios from './pages/Usuarios'
 import Configuracoes from './pages/Configuracoes'
+import { NaoEncontrado } from './pages/Estados'
+import ThemeIconPixel from './components/ThemeIconPixel'
+import { virarEntrada } from './lib/virar'
 
 const PaginaConferidos = () => <Conferencia tipo="conferido" />
 const PaginaAbada = () => <Conferencia tipo="abada" />
@@ -45,17 +48,6 @@ function useHash() {
     return () => window.removeEventListener('hashchange', f)
   }, [])
   return h
-}
-
-function useTema() {
-  const [escuro, setEscuro] = useState(() => {
-    try { return localStorage.getItem('tema') === 'escuro' } catch { return false }
-  })
-  useEffect(() => {
-    document.documentElement.classList.toggle('dark', escuro)
-    try { localStorage.setItem('tema', escuro ? 'escuro' : 'claro') } catch { /* sem storage */ }
-  }, [escuro])
-  return [escuro, setEscuro]
 }
 
 function StatsBar() {
@@ -99,7 +91,7 @@ function TrocarSenha() {
     avisar('Senha alterada!')
   }
   return (
-    <div className="grid min-h-screen place-items-center bg-gray-100 dark:bg-gray-900 p-4">
+    <div id="app-raiz" className="grid min-h-screen place-items-center bg-gray-100 dark:bg-gray-900 p-4">
       <Card className="w-full max-w-sm p-6">
         <h2 className="mb-1 text-lg font-bold dark:text-white">Crie sua nova senha</h2>
         <p className="mb-4 text-sm text-gray-500">Você entrou com uma senha provisória.</p>
@@ -131,26 +123,34 @@ export default function App() {
   const app = useApp()
   const { session, profile, recarregar, carregando } = app
   const hash = useHash()
-  const [escuro, setEscuro] = useTema()
 
   // sem internet só a conferência funciona (com os eventos baixados)
   const permitidos = useMemo(() => (profile && !profile.semPerfil
     ? MENU.filter((m) => m.pode(app) && (app.online || ['Conferidos', 'RetiradaAbada'].includes(m.id)))
     : []), [profile, app])
+  const desconhecido = Boolean(hash) && !MENU.some((m) => m.id === hash) // vira página 404
   const atual = permitidos.find((m) => m.id === hash) || permitidos[0]
 
   useEffect(() => {
-    if (atual && hash !== atual.id) window.location.replace('#' + atual.id)
+    if (atual && !desconhecido && hash !== atual.id) window.location.replace('#' + atual.id)
     window.scrollTo(0, 0)
     document.querySelector('nav a[aria-current="page"]')?.scrollIntoView({ inline: 'center', block: 'nearest' })
-  }, [atual, hash])
+  }, [atual, hash, desconhecido])
+
+  // transição "virar": o login fica na tela (girado) até o painel estar pronto para terminar o giro
+  const mostrarLogin = !session || app.virar === 'saindo' || (app.virar === 'chegando' && !profile)
+  const chegando = app.virar === 'chegando' && !mostrarLogin
+  useEffect(() => {
+    if (!chegando) return
+    virarEntrada(document.getElementById('app-raiz')).finally(() => app.setVirar(null))
+  }, [chegando]) // eslint-disable-line react-hooks/exhaustive-deps
 
   if (session === undefined) return <div className="grid min-h-screen place-items-center text-gray-400">Carregando…</div>
-  if (!session) return (<><Login /><Toast /></>)
+  if (mostrarLogin) return (<><Login /><Toast /></>)
   if (!profile) return <div className="grid min-h-screen place-items-center text-gray-400">Carregando perfil…</div>
   if (profile.semPerfil || !profile.ativo)
     return (
-      <div className="grid min-h-screen place-items-center p-4 text-center">
+      <div id="app-raiz" className="grid min-h-screen place-items-center p-4 text-center">
         <div>
           <p className="mb-4 text-gray-600">Sua conta não tem acesso ao sistema. Fale com um administrador.</p>
           <Botao v="secundario" onClick={app.sair}>Sair</Botao>
@@ -159,14 +159,14 @@ export default function App() {
     )
   if (profile.trocar_senha || app.recuperacao) return (<><TrocarSenha /><Toast /></>)
 
-  const Pagina = {
+  const Pagina = desconhecido ? NaoEncontrado : {
     List: Lista, New: Novo, Calendar: Calendario, Events: Eventos,
     Conferidos: PaginaConferidos, RetiradaAbada: PaginaAbada,
     Relatorios, BancoDeDados, Reports: Impressao, Usuarios, Configuracoes,
   }[atual?.id]
 
   return (
-    <div className="min-h-screen bg-gray-100 dark:bg-gray-900 text-gray-900 dark:text-gray-100">
+    <div id="app-raiz" className="min-h-screen bg-gray-100 dark:bg-gray-900 text-gray-900 dark:text-gray-100">
       <header className="no-print text-white shadow-lg" style={{ background: 'linear-gradient(90deg,#8338ec,#ff006e,#ffbe0b)' }}>
         <div className="mx-auto max-w-6xl px-4 pt-[max(env(safe-area-inset-top),12px)] pb-3">
           <div className="flex items-center justify-between gap-2">
@@ -175,9 +175,7 @@ export default function App() {
               <button title="Atualizar dados" onClick={recarregar} className="rounded-lg bg-white/10 p-2 hover:bg-white/20">
                 <RefreshCw className={cx('h-4 w-4', carregando && 'animate-spin')} />
               </button>
-              <button title="Tema" onClick={() => setEscuro(!escuro)} className="rounded-lg bg-white/10 p-2 hover:bg-white/20">
-                {escuro ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
-              </button>
+              <ThemeIconPixel />
               <button onClick={app.sair} className="flex items-center gap-1 rounded-lg bg-white/10 px-3 py-2 text-sm hover:bg-white/20">
                 <LogOut className="h-4 w-4" /> Sair
               </button>

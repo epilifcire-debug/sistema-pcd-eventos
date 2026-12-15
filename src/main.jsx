@@ -4,6 +4,7 @@ import './index.css'
 import App from './App'
 import { AppProvider } from './lib/store'
 import { configurado } from './lib/supabase'
+import { LimiteDeErro, AvisoAtualizacao } from './pages/Estados'
 
 function SemConfig() {
   return (
@@ -16,12 +17,15 @@ function SemConfig() {
 
 ReactDOM.createRoot(document.getElementById('root')).render(
   <React.StrictMode>
-    {configurado ? (
-      <AppProvider>
-        <App />
-      </AppProvider>
-    ) : (
-      <SemConfig />
-    )}
+    <LimiteDeErro>
+      {configurado ? (
+        <AppProvider>
+          <App />
+        </AppProvider>
+      ) : (
+        <SemConfig />
+      )}
+      <AvisoAtualizacao />
+    </LimiteDeErro>
   </React.StrictMode>
 )
