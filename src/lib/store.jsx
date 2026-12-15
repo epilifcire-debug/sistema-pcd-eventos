@@ -23,7 +23,7 @@ export function AppProvider({ children }) {
   const [pessoas, setPessoas] = useState([])
   const [inscricoes, setInscricoes] = useState([])
   const [carregando, setCarregando] = useState(false)
-  const [dadosProntos, setDadosProntos] = useState(false) // 1ª carga terminou: libera o giro do login
+  const [dadosProntos, setDadosProntos] = useState(false) // 1ª carga terminou: libera a cortina do login
   const [toast, setToast] = useState(null)
   const [recuperacao, setRecuperacao] = useState(false)
   const [drive, setDrive] = useState({ conectado: false })
@@ -31,7 +31,7 @@ export function AppProvider({ children }) {
   const [online, setOnline] = useState(() => navigator.onLine)
   const [pacotes, setPacotes] = useState([])
   const [pendentes, setPendentes] = useState(0)
-  const [virar, setVirar] = useState(null) // transição do login: null | 'saindo' | 'chegando'
+  const [virar, setVirar] = useState(null) // transição do login: null | 'saindo' (login na tela esperando a cortina)
   const toastTimer = useRef(null)
 
   const avisar = useCallback((msg, tipo = 'ok') => {

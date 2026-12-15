@@ -20,7 +20,7 @@ import Usuarios from './pages/Usuarios'
 import Configuracoes from './pages/Configuracoes'
 import { NaoEncontrado } from './pages/Estados'
 import ThemeIconPixel from './components/ThemeIconPixel'
-import { virarSaida, virarEntrada } from './lib/virar'
+import { transicaoTela } from './lib/transicoes-login'
 
 const PaginaConferidos = () => <Conferencia tipo="conferido" />
 const PaginaAbada = () => <Conferencia tipo="abada" />
@@ -137,23 +137,19 @@ export default function App() {
     document.querySelector('nav a[aria-current="page"]')?.scrollIntoView({ inline: 'center', block: 'nearest' })
   }, [atual, hash, desconhecido])
 
-  // transição "virar": o login fica na tela (girado) até o painel estar pronto para terminar o giro
+  // transição "cortina" (efcsys-skills → efeitos-site): o login fica na tela até o painel estar carregado,
+  // a cortina cobre tudo, o painel (Cadastros) entra por baixo e a cortina abre já nele
   const mostrarLogin = !session || app.virar === 'saindo'
-  const chegando = app.virar === 'chegando' && !mostrarLogin
-  // só gira quando o painel já pode aparecer pronto (perfil + dados carregados)
-  const prontoParaGirar = app.virar === 'saindo' && Boolean(session) && Boolean(profile) &&
+  const prontoParaEntrar = app.virar === 'saindo' && Boolean(session) && Boolean(profile) &&
     (profile.semPerfil || !profile.ativo || profile.trocar_senha || app.dadosProntos)
   useEffect(() => {
-    if (!prontoParaGirar) return
-    virarSaida(document.getElementById('login-tela')).then(() => {
-      window.location.replace('#') // termina o giro na primeira tela (Cadastros para staff)
-      app.setVirar('chegando')
-    })
-  }, [prontoParaGirar]) // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => {
-    if (!chegando) return
-    virarEntrada(document.getElementById('app-raiz')).finally(() => app.setVirar(null))
-  }, [chegando]) // eslint-disable-line react-hooks/exhaustive-deps
+    if (!prontoParaEntrar) return
+    transicaoTela('cortina', () => {
+      window.location.replace('#') // primeira tela permitida (Cadastros para staff)
+      app.setVirar(null)
+      return new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))) // espera o painel desenhar
+    }, { cores: { corpo: '#8338ec', borda: '#ffbe0b' } })
+  }, [prontoParaEntrar]) // eslint-disable-line react-hooks/exhaustive-deps
 
   if (session === undefined) return <div className="grid min-h-screen place-items-center text-gray-400">Carregando…</div>
   if (mostrarLogin) return (<><Login /><Toast /></>)

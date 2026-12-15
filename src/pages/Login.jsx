@@ -13,7 +13,7 @@ export default function Login() {
   async function entrar(e) {
     e.preventDefault()
     setOk(true)
-    setVirar('saindo') // login fica na tela (botão girando) até o painel estar carregado; o App faz o giro
+    setVirar('saindo') // login fica na tela (botão girando) até o painel estar carregado; o App faz a cortina
     const { error } = await supabase.auth.signInWithPassword({ email: loginParaEmail(login), password: senha })
     if (error) {
       setOk(false)
