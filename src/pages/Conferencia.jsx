@@ -6,7 +6,7 @@ import { Badge, Botao, Card, Contador, Foto, Modal, Selecao, Titulo, Vazio, inpu
 
 // Página única para "Conferidos" (check-in) e "Abadá" (retirada)
 export default function Conferencia({ tipo }) {
-  const { eventos, inscPorEvento, pessoaPorId, eventoPorId, inscPorPessoa, marcar, isLeitor, avisar, online, pacotes, baixarOffline } = useApp()
+  const { eventos, inscPorEvento, pessoaPorId, marcar, isLeitor, avisar, online, pacotes, baixarOffline } = useApp()
   const ehAbada = tipo === 'abada'
   const campo = ehAbada ? 'abada' : 'conferido'
   const campoEm = ehAbada ? 'abada_em' : 'conferido_em'
@@ -128,7 +128,6 @@ export default function Conferencia({ tipo }) {
         {visiveis.length === 0 && <Vazio>Ninguém encontrado.</Vazio>}
         {visiveis.map(({ i, p }) => {
           const feito = i[campo]
-          const outros = (inscPorPessoa[p.id] || []).filter((x) => x.evento_id !== eventoId && x.status === 'ativa')
           return (
             <div key={i.id} className={cx('flex items-center gap-3 p-3 sm:p-4', feito && 'bg-green-50/60 dark:bg-green-900/10')}>
               <Foto path={p.foto_path} nome={p.nome} className="h-14 w-14" onClick={p.foto_path ? () => setFoto(p) : undefined} />
@@ -140,12 +139,6 @@ export default function Conferencia({ tipo }) {
                   <div className="text-xs text-green-700 dark:text-green-400">
                     {i[campoEm] ? `${ehAbada ? 'Retirado' : 'Confirmado'} às ${hora(i[campoEm])}` : 'Sem horário registrado'}
                     {i[campoPor] ? ` por ${i[campoPor]}` : ''}
-                  </div>
-                )}
-                {outros.length > 0 && (
-                  <div className="mt-1 flex flex-wrap gap-1">
-                    {outros.slice(0, 2).map((x) => <Badge key={x.id} cor="cinza" className="max-w-[160px] truncate">{eventoPorId[x.evento_id]?.nome}</Badge>)}
-                    {outros.length > 2 && <Badge cor="cinza">+{outros.length - 2}</Badge>}
                   </div>
                 )}
               </div>
