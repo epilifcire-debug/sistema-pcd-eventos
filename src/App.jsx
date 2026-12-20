@@ -19,7 +19,7 @@ import Usuarios from './pages/Usuarios'
 import Configuracoes from './pages/Configuracoes'
 import { NaoEncontrado } from './pages/Estados'
 import ThemeIconPixel from './components/ThemeIconPixel'
-import { transicaoTela } from './lib/transicoes-login'
+import { cortinaTela } from './lib/cortina'
 
 const PaginaConferidos = () => <Conferencia tipo="conferido" />
 const PaginaAbada = () => <Conferencia tipo="abada" />
@@ -137,18 +137,17 @@ export default function App() {
     setMaisAberto(false)
   }, [atualId, hash, desconhecido])
 
-  // transição "cortina": o login fica na tela até o painel estar carregado,
-  // a cortina cobre tudo, o painel (Cadastros) entra por baixo e a cortina abre já nele
+  // cortina: o login fica na tela até o painel estar carregado, as duas folhas fecham,
+  // a serrilha e o selo aparecem, o painel entra por baixo e a cortina abre já nele
   const mostrarLogin = !session || app.virar === 'saindo'
   const prontoParaEntrar = app.virar === 'saindo' && Boolean(session) && Boolean(profile) &&
     (profile.semPerfil || !profile.ativo || profile.trocar_senha || app.dadosProntos)
   useEffect(() => {
     if (!prontoParaEntrar) return
-    transicaoTela('cortina', () => {
+    cortinaTela(() => {
       window.location.replace('#')
       app.setVirar(null)
-      return new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))
-    }, { cores: { corpo: '#1e0b3f', borda: '#a27bff' } })
+    })
   }, [prontoParaEntrar]) // eslint-disable-line react-hooks/exhaustive-deps
 
   if (session === undefined) return <div className="grid min-h-screen place-items-center text-gray-500">Carregando…</div>
