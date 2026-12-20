@@ -40,7 +40,7 @@ function FormUsuario({ usuario, onFechar, onSalvo }) {
           <Campo label="Usuário (login)" obrigatorio value={f.usuario} autoCapitalize="none" autoCorrect="off" spellCheck={false}
             placeholder="ex.: porta1 ou joao.silva"
             onChange={(e) => setF({ ...f, usuario: e.target.value.includes('@') ? e.target.value.trim() : normalizarUsuario(e.target.value) })} />
-          <Campo label="Senha provisória" obrigatorio type="text" value={f.password} onChange={(e) => setF({ ...f, password: e.target.value })} />
+          <Campo label="Senha provisória" type="text" value={f.password} placeholder="Em branco = senha padrão" onChange={(e) => setF({ ...f, password: e.target.value })} />
         </>
       )}
       <Campo label="Perfil">
@@ -73,7 +73,6 @@ export default function Usuarios() {
   const [lista, setLista] = useState([])
   const [form, setForm] = useState(null) // 'novo' | usuario
   const [senha, setSenha] = useState(null)
-  const [novaSenha, setNovaSenha] = useState('')
   const [apagar, setApagar] = useState(null)
 
   const carregar = useCallback(async () => {
@@ -109,7 +108,7 @@ export default function Usuarios() {
             {podeEditar(u) && (
               <div className="flex shrink-0 gap-1">
                 <button title="Editar" onClick={() => setForm(u)} className="grid h-11 w-11 place-items-center rounded-md text-purple-600 hover:bg-purple-50 dark:text-purple-300 dark:hover:bg-gray-700"><Pencil className="h-4 w-4" /></button>
-                <button title="Redefinir senha" onClick={() => { setSenha(u); setNovaSenha('') }} className="grid h-11 w-11 place-items-center rounded-md text-orange-700 hover:bg-orange-50 dark:text-orange-300 dark:hover:bg-gray-700"><KeyRound className="h-4 w-4" /></button>
+                <button title="Redefinir senha" onClick={() => setSenha(u)} className="grid h-11 w-11 place-items-center rounded-md text-orange-700 hover:bg-orange-50 dark:text-orange-300 dark:hover:bg-gray-700"><KeyRound className="h-4 w-4" /></button>
                 {isAdmin && u.id !== profile.id && (
                   <button title="Excluir" onClick={() => setApagar(u)} className="grid h-11 w-11 place-items-center rounded-md text-red-700 hover:bg-red-50 dark:text-red-300 dark:hover:bg-gray-700"><Trash2 className="h-4 w-4" /></button>
                 )}
@@ -126,10 +125,10 @@ export default function Usuarios() {
       <Modal aberto={!!senha} onFechar={() => setSenha(null)} titulo={`Redefinir senha — ${senha?.nome || nomeDeLogin(senha?.email) || ''}`} largura="max-w-md">
         <form className="space-y-4" onSubmit={async (e) => {
           e.preventDefault()
-          try { await chamar({ action: 'reset_password', id: senha.id, password: novaSenha }); avisar('Senha redefinida. Ele vai trocar no próximo acesso.'); setSenha(null) }
+          try { await chamar({ action: 'reset_password', id: senha.id }); avisar('Senha redefinida. No próximo acesso ele entra com a senha padrão e cria a nova.'); setSenha(null) }
           catch (err) { avisar(err.message, 'erro') }
         }}>
-          <Campo label="Nova senha provisória" value={novaSenha} onChange={(e) => setNovaSenha(e.target.value)} />
+          <p className="text-sm text-gray-600 dark:text-gray-300">A senha volta para a senha padrão. No próximo acesso ele entra com ela e já cadastra a senha nova.</p>
           <div className="flex justify-end"><Botao>Redefinir senha</Botao></div>
         </form>
       </Modal>

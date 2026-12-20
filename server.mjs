@@ -26,6 +26,8 @@ if (SEGREDO.length < 32) {
 const COOKIE = 'pcd_sessao'
 const DOMINIO_LOGIN = 'pcd.efcsys.com'
 const PRODUCAO = process.env.NODE_ENV === 'production'
+// Senha padrão de quem é criado sem senha ou tem a senha redefinida (troca no primeiro acesso)
+const SENHA_PADRAO = process.env.SENHA_PROVISORIA || '123mudar'
 
 // ---------------------------------------------------------------- utilidades
 const normalizar = (s) => (s || '').toString().normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim()
@@ -372,7 +374,8 @@ api.post('/usuarios', staff, r(async (req, res) => {
     const email = loginParaEmail(b.email || b.usuario)
     const role = b.role || 'user'
     if (!email || email.startsWith('@')) erro('Informe o usuário')
-    if (!b.password || String(b.password).length < 6) erro('senha provisória com no mínimo 6 caracteres')
+    if (!b.password) b.password = SENHA_PADRAO
+    if (String(b.password).length < 6) erro('senha provisória com no mínimo 6 caracteres')
     if (!PAPEIS.includes(role)) erro('perfil inválido')
     if (role === 'admin' && me.role !== 'admin') erro('somente admin cria administradores', 403)
     if (await q1('select 1 from profiles where lower(email) = $1', [email])) erro('Já existe um usuário com esse login')
@@ -400,7 +403,8 @@ api.post('/usuarios', staff, r(async (req, res) => {
 
   if (b.action === 'reset_password') {
     await podeMexer(b.id)
-    if (!b.password || String(b.password).length < 6) erro('senha mínima de 6 caracteres')
+    if (!b.password) b.password = SENHA_PADRAO
+    if (String(b.password).length < 6) erro('senha mínima de 6 caracteres')
     const hash = await bcrypt.hash(String(b.password), 10)
     await q('update profiles set senha_hash = $2, trocar_senha = true, sessao_ver = sessao_ver + 1 where id = $1', [b.id, hash])
     return res.json({ ok: true })
