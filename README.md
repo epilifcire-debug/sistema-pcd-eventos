@@ -17,7 +17,7 @@ legado/                       → arquivos da versão 1 (Supabase), só para con
 ```
 
 ## Publicar na Shard Cloud
-1. A Aplicação é criada a partir deste repositório; o `.shardcloud` já define Node, 512 MB, subdomínio `sistemapcd` e o comando de início (`npm ci` → `npm run build` → `node server.mjs`).
+1. A Aplicação é criada a partir deste repositório; o `.shardcloud` já define Node, 512 MB, subdomínio `sistemapcd` e o comando de início (`npm run build (`npm ci` → `npm run build` → `node server.mjs`)(`npm ci` → `npm run build` → `node server.mjs`) node server.mjs`; as ferramentas de build ficam em dependencies porque a Shard instala sem as devDependencies).
 2. Cadastre no painel as variáveis do `.env.example`. `JWT_SECRET` precisa ter 32 caracteres ou mais.
 3. No primeiro boot o servidor cria o schema e, se ainda não houver admin, cria o Admin Master com `MASTER_LOGIN` e `MASTER_SENHA`.
 4. Conferir: `https://sistemapcd.shardweb.app/api/saude` responde `{"ok":true,"versao":"2.x.x"}` e a versão aparece na tela de login.

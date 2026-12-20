@@ -4,4 +4,4 @@ LANGUAGE=node
 VERSION=recommended
 MEMORY=512
 SUBDOMAIN=sistemapcd
-CUSTOM_COMMAND=npm ci --include=dev --no-audit --no-fund && npm run build && node server.mjs
+CUSTOM_COMMAND=npm run build && node server.mjs
