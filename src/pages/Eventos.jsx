@@ -1,8 +1,10 @@
 import { useState } from 'react'
 import { Calendar, Plus, Pencil, Trash2, Power, MapPin, Users, ImagePlus } from 'lucide-react'
 import { useApp, contaNoEvento } from '../lib/store'
-import { supabase, comprimirImagem } from '../lib/supabase'
-import { dataBR, hojeSP } from '../lib/utils'
+import { api, comprimirImagem, urlArquivo } from '../lib/api'
+import { dataBR, hojeSP, cx } from '../lib/utils'
+
+const MESES = ['JAN', 'FEV', 'MAR', 'ABR', 'MAI', 'JUN', 'JUL', 'AGO', 'SET', 'OUT', 'NOV', 'DEZ']
 import { Badge, Botao, Card, Campo, Confirmar, Foto, Modal, Titulo, Vazio, inputCls } from '../components/ui'
 
 function EventoForm({ evento, onFechar }) {
@@ -20,9 +22,8 @@ function EventoForm({ evento, onFechar }) {
       if (img) {
         const blob = await comprimirImagem(img, 1400)
         const caminho = `${Date.now()}.jpg`
-        const { error } = await supabase.storage.from('eventos').upload(caminho, blob, { contentType: 'image/jpeg' })
-        if (error) throw error
-        imagem_url = supabase.storage.from('eventos').getPublicUrl(caminho).data.publicUrl
+        await api.enviarArquivo('eventos', caminho, blob, 'image/jpeg')
+        imagem_url = urlArquivo('eventos', caminho)
       }
       await salvarEvento({
         ...(evento?.id ? { id: evento.id } : {}),
@@ -49,7 +50,7 @@ function EventoForm({ evento, onFechar }) {
       </Campo>
       <div className="flex flex-wrap items-center gap-3">
         {(img || f.imagem_url) && <img src={img ? URL.createObjectURL(img) : f.imagem_url} alt="" className="h-20 w-32 rounded-lg object-cover" />}
-        <label className="inline-flex cursor-pointer items-center gap-2 rounded-lg bg-gray-100 dark:bg-gray-700 px-3 py-2 text-sm">
+        <label className="inline-flex min-h-[44px] cursor-pointer items-center gap-2 rounded-md border border-gray-200 bg-white px-3 text-sm font-medium dark:border-gray-700 dark:bg-gray-800">
           <ImagePlus className="h-4 w-4" /> Imagem do evento
           <input type="file" accept="image/*" className="hidden" onChange={(e) => setImg(e.target.files?.[0] || null)} />
         </label>
@@ -59,13 +60,13 @@ function EventoForm({ evento, onFechar }) {
         Evento ativo
       </label>
       {evento?.ativo && !f.ativo && (
-        <p className="rounded-lg bg-orange-50 dark:bg-orange-900/20 p-3 text-xs text-orange-700 dark:text-orange-300">
+        <p className="rounded-md border border-orange-500 p-3 text-sm text-orange-700 dark:text-orange-300">
           Ao desativar, as inscrições ativas deste evento serão canceladas (fica registrado no histórico).
         </p>
       )}
       <div className="flex justify-end gap-2">
         <Botao type="button" v="secundario" onClick={onFechar}>Cancelar</Botao>
-        <Botao carregando={ok}>Salvar</Botao>
+        <Botao carregando={ok}>Salvar evento</Botao>
       </div>
     </form>
   )
@@ -92,40 +93,45 @@ export default function Eventos() {
       <Titulo icone={Calendar} acao={<Botao onClick={() => setForm({})}><Plus className="h-4 w-4" /> Novo evento</Botao>}>
         Eventos
       </Titulo>
-      {eventos.length === 0 && <Card><Vazio>Nenhum evento cadastrado.</Vazio></Card>}
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+      {eventos.length === 0 && <Card><Vazio>Nenhum evento cadastrado. Crie o primeiro para começar as inscrições.</Vazio></Card>}
+      <div className="flex flex-col gap-4">
         {ordenados.map((e) => {
           const ins = inscritos(e.id)
           const passou = e.data && e.data < hoje
+          const vale = e.ativo && !passou
+          const [ano, mes, dia] = (e.data || '').split('-')
           return (
-            <Card key={e.id} className="overflow-hidden">
-              <div className="relative h-32 bg-gradient-to-r from-purple-600 via-pink-500 to-amber-400">
-                {e.imagem_url && <img src={e.imagem_url} alt="" loading="lazy" className="h-full w-full object-cover" />}
-                <div className="absolute right-2 top-2 flex gap-1">
-                  <Badge cor={e.ativo ? 'verde' : 'cinza'}>{e.ativo ? 'Ativo' : 'Inativo'}</Badge>
-                  {passou && <Badge cor="laranja">Encerrado</Badge>}
-                </div>
+            <div key={e.id} className="flex min-h-[120px] overflow-hidden rounded-ingresso border border-gray-200 bg-white shadow-[0_1px_2px_rgba(30,11,63,0.06)] dark:border-gray-700 dark:bg-gray-800">
+              <div className={cx('relative flex w-[104px] shrink-0 flex-col items-center justify-center gap-1',
+                vale ? 'bg-tinta text-white' : 'bg-gray-200 text-gray-500 dark:bg-gray-700 dark:text-gray-400')}>
+                {e.imagem_url && <img src={e.imagem_url} alt="" loading="lazy" className="absolute inset-0 h-full w-full object-cover opacity-25" />}
+                <span className="relative font-cartaz text-[44px] font-bold leading-[0.9]">{dia || '—'}</span>
+                <span className="relative text-[13px] font-semibold tracking-wide">{mes ? MESES[+mes - 1] : 'sem data'}</span>
+                {ano && <span className="relative text-[11px] opacity-80">{ano}</span>}
               </div>
-              <div className="p-4">
-                <div className="font-semibold">{e.nome}</div>
-                <div className="mt-1 space-y-0.5 text-xs text-gray-500">
-                  {e.data && <div>{dataBR(e.data)}</div>}
-                  {e.local && <div className="flex items-center gap-1"><MapPin className="h-3 w-3" />{e.local}</div>}
+              <div className="serrilha-v" />
+              <div className="flex min-w-0 flex-1 flex-wrap items-center gap-4 px-5 py-4">
+                <div className="min-w-[220px] flex-1">
+                  <div className="font-cartaz text-[26px] font-semibold leading-[1.05]">{e.nome}</div>
+                  {e.local && <div className="mt-1 flex items-center gap-1 text-sm text-gray-500 dark:text-gray-400"><MapPin className="h-3.5 w-3.5" />{e.local}</div>}
+                  <div className="mt-1.5"><Badge cor={vale ? 'verde' : 'cinza'}>{!e.ativo ? 'Inativo' : passou ? 'Encerrado' : 'Ativo'}</Badge></div>
                 </div>
-                <button onClick={() => setVerInscritos(e)} className="mt-2 flex items-center gap-1 text-sm text-purple-600 hover:underline">
-                  <Users className="h-4 w-4" /> {ins.length} inscritos · {ins.filter((i) => i.conferido).length} conferidos
+                <button onClick={() => setVerInscritos(e)} className="grid grid-cols-3 gap-4 rounded-md px-2 py-1 text-center hover:bg-gray-50 dark:hover:bg-gray-700" title="Ver inscritos">
+                  <span><span className="block text-[22px] font-semibold">{ins.length}</span><span className="text-[13px] text-gray-500 dark:text-gray-400">inscritos</span></span>
+                  <span><span className="block text-[22px] font-semibold">{ins.filter((i) => i.conferido).length}</span><span className="text-[13px] text-gray-500 dark:text-gray-400">entraram</span></span>
+                  <span><span className="block text-[22px] font-semibold">{ins.filter((i) => i.abada).length}</span><span className="text-[13px] text-gray-500 dark:text-gray-400">abadás</span></span>
                 </button>
-                <div className="mt-3 flex gap-1">
-                  <Botao v="contorno" className="flex-1 !px-2" onClick={async () => {
+                <div className="flex gap-1">
+                  <Botao v="contorno" className="!px-3" onClick={async () => {
                     try { await salvarEvento({ id: e.id, ativo: !e.ativo }); avisar(e.ativo ? 'Evento desativado' : 'Evento ativado') } catch (err) { avisar(err.message, 'erro') }
                   }}>
                     <Power className="h-4 w-4" /> {e.ativo ? 'Desativar' : 'Ativar'}
                   </Botao>
-                  <Botao v="contorno" className="!px-3" onClick={() => setForm(e)} title="Editar"><Pencil className="h-4 w-4" /></Botao>
-                  <Botao v="contorno" className="!px-3 text-red-500" onClick={() => setApagar(e)} title="Excluir"><Trash2 className="h-4 w-4" /></Botao>
+                  <Botao v="contorno" className="!w-11 !px-0" onClick={() => setForm(e)} aria-label={`Editar ${e.nome}`} title="Editar"><Pencil className="h-4 w-4" /></Botao>
+                  <Botao v="contorno" className="!w-11 !px-0 !text-red-700 dark:!text-red-300" onClick={() => setApagar(e)} aria-label={`Excluir ${e.nome}`} title="Excluir"><Trash2 className="h-4 w-4" /></Botao>
                 </div>
               </div>
-            </Card>
+            </div>
           )
         })}
       </div>
@@ -146,7 +152,7 @@ export default function Eventos() {
                 <div key={i.id} className="flex items-center gap-3 py-2">
                   <Foto path={p.foto_path} className="h-9 w-9" />
                   <span className="flex-1 truncate text-sm">{p.nome}</span>
-                  {i.conferido && <Badge cor="verde">Conferido</Badge>}
+                  {i.conferido && <Badge cor="verde">Entrou</Badge>}
                 </div>
               ))}
           </div>

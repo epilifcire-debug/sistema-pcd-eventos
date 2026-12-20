@@ -1,13 +1,12 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
-import { supabase, buscarTudo } from './supabase'
+import { api, ErroApi } from './api'
 import { hojeSP } from './utils'
 import { driveStatus } from './drive'
 import { listarPacotes, baixarPacote, marcarOffline, aplicarNoPacote, salvarPacote, sincronizar, contarFila, apagarTudo } from './offline'
 
 const PERFIL = 'pcd_perfil'
 const lerPerfilSalvo = () => { try { return JSON.parse(localStorage.getItem(PERFIL)) } catch { return null } }
-// existe login do Supabase guardado neste aparelho?
-const temLoginSalvo = () => { try { return Object.keys(localStorage).some((k) => k.startsWith('sb-') && k.endsWith('-auth-token')) } catch { return false } }
+const guardarPerfil = (p) => { try { p ? localStorage.setItem(PERFIL, JSON.stringify(p)) : localStorage.removeItem(PERFIL) } catch { /* sem storage */ } }
 
 const Ctx = createContext(null)
 export const useApp = () => useContext(Ctx)
@@ -41,84 +40,77 @@ export function AppProvider({ children }) {
   }, [])
 
   // ---------- Sessão ----------
-  useEffect(() => {
-    supabase.auth.getSession().then(({ data }) => {
-      // sem internet: entra com o login e o perfil guardados no aparelho
-      const salvo = lerPerfilSalvo()
-      if (!data.session && !navigator.onLine && salvo && temLoginSalvo()) setSession({ user: { id: salvo.id }, offline: true })
-      else setSession(data.session)
-    })
-    const { data: sub } = supabase.auth.onAuthStateChange((ev, s) => {
-      setSession(s)
-      if (ev === 'PASSWORD_RECOVERY') setRecuperacao(true)
-    })
-    return () => sub.subscription.unsubscribe()
+  // session: undefined = verificando | null = sem login | { user: { id } }
+  const aplicarPerfil = useCallback((p) => {
+    guardarPerfil(p)
+    setProfile(p)
+    setSession(p ? { user: { id: p.id } } : null)
   }, [])
 
   const carregarPerfil = useCallback(async () => {
-    if (!session) return setProfile(null)
-    const { data, error } = await supabase.from('profiles').select('*').eq('id', session.user.id).maybeSingle()
-    const salvo = lerPerfilSalvo()
-    if (error && salvo?.id === session.user.id) return setProfile(salvo) // sem internet
-    if (data) try { localStorage.setItem(PERFIL, JSON.stringify(data)) } catch { /* sem storage */ }
-    setProfile(data || { semPerfil: true })
-  }, [session])
+    try {
+      aplicarPerfil(await api.eu())
+    } catch (e) {
+      const salvo = lerPerfilSalvo()
+      // sem internet: entra com o perfil guardado no aparelho (a conferência usa a lista baixada)
+      if (!(e instanceof ErroApi) && salvo) { setProfile(salvo); setSession({ user: { id: salvo.id }, offline: true }); return }
+      aplicarPerfil(null)
+    }
+  }, [aplicarPerfil])
   useEffect(() => { carregarPerfil() }, [carregarPerfil])
+
+  const entrar = useCallback(async (login, senha) => {
+    const p = await api.login(login, senha)
+    aplicarPerfil(p)
+    return p
+  }, [aplicarPerfil])
+
+  const trocarSenha = useCallback(async (senha) => aplicarPerfil(await api.trocarSenha(senha)), [aplicarPerfil])
 
   // ---------- Dados ----------
   // leitor (portaria) recebe só os dados da conferência (nome, CPF, foto, acompanhante)
   const papelRef = useRef(null)
   papelRef.current = profile?.role
-  const carregarPessoas = useCallback(async () => {
-    if (papelRef.current !== 'leitor') return buscarTudo('pessoas', '*', 'nome')
-    const { data, error } = await supabase.rpc('pessoas_conferencia')
-    if (!error) return data || []
-    // banco ainda sem o SQL 005: segue o caminho antigo
-    if (error.code === 'PGRST202' || /could not find the function/i.test(error.message)) return buscarTudo('pessoas', '*', 'nome')
-    throw error
-  }, [])
-
+  const ultimaBusca = useRef(null) // horário do servidor na última busca (para pegar só o que mudou)
   const recarregar = useCallback(async () => {
     setCarregando(true)
     try {
-      const [ev, pe, ins] = await Promise.all([
-        buscarTudo('eventos', '*', 'created_at'),
-        carregarPessoas(),
-        buscarTudo('inscricoes', '*', 'id'),
-      ])
-      setEventos(ev.reverse())
-      setPessoas(pe)
-      setInscricoes(ins)
+      const d = await api.dados()
+      ultimaBusca.current = d.agora
+      setEventos(d.eventos)
+      setPessoas(d.pessoas)
+      setInscricoes(d.inscricoes)
     } catch (e) {
       if (navigator.onLine) avisar('Erro ao carregar dados: ' + e.message, 'erro')
     } finally {
       setCarregando(false)
       setDadosProntos(true)
     }
-  }, [avisar, carregarPessoas])
+  }, [avisar])
 
   useEffect(() => {
-    if (!profile || profile.semPerfil || !profile.ativo) return
-    // limpeza de inscrições expiradas (equivalente ao cancelarInscricoesExpiradas do sistema antigo)
-    supabase.rpc('cancelar_inscricoes_expiradas').then(() => recarregar())
+    if (!profile || profile.semPerfil || !profile.ativo || profile.trocar_senha || session?.offline) return
+    // limpeza de inscrições de eventos que já passaram (o servidor também faz isso sozinho)
+    api.expiradas().catch(() => {}).then(() => recarregar())
     carregarDrive()
 
-    // tempo real: conferências/retiradas feitas em outros aparelhos
-    const canal = supabase
-      .channel('inscricoes')
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'inscricoes' }, (p) => {
-        setInscricoes((atual) => {
-          if (p.eventType === 'DELETE') return atual.filter((i) => i.id !== p.old.id)
-          const idx = atual.findIndex((i) => i.id === p.new.id)
-          if (idx === -1) return [...atual, p.new]
-          const copia = atual.slice()
-          copia[idx] = p.new
-          return copia
+    // conferências e retiradas feitas em outros aparelhos: busca o que mudou a cada 8 segundos
+    const t = setInterval(async () => {
+      if (!navigator.onLine || !ultimaBusca.current || document.hidden) return
+      try {
+        const d = await api.mudancas(ultimaBusca.current)
+        ultimaBusca.current = d.agora
+        if (d.inscricoes.length) setInscricoes((atual) => {
+          const m = new Map(atual.map((i) => [i.id, i]))
+          for (const i of d.inscricoes) m.set(i.id, i)
+          return [...m.values()]
         })
-      })
-      .subscribe()
-    return () => { supabase.removeChannel(canal) }
-  }, [profile, recarregar, carregarDrive])
+      } catch (e) {
+        if (e.status === 401) carregarPerfil()
+      }
+    }, 8000)
+    return () => clearInterval(t)
+  }, [profile, session, recarregar, carregarDrive, carregarPerfil])
 
   const aplicarInscricao = (r) =>
     setInscricoes((atual) => {
@@ -138,9 +130,7 @@ export function AppProvider({ children }) {
 
   const sincronizarFila = useCallback(async () => {
     const { enviados, recusados } = await sincronizar(async (it) => {
-      const { error } = await supabase.rpc(it.tipo === 'abada' ? 'marcar_abada' : 'marcar_conferido',
-        { p_pessoa: it.pessoa_id, p_evento: it.evento_id, p_valor: it.valor, p_em: it.em })
-      if (error) throw new Error(error.message)
+      await api.marcar(it.tipo === 'abada' ? 'abada' : 'conferido', it.pessoa_id, it.evento_id, it.valor, it.em)
     })
     const faltam = await contarFila().catch(() => 1)
     await atualizarPendentes()
@@ -187,11 +177,7 @@ export function AppProvider({ children }) {
       evento: { id: evento.id, nome: evento.nome, data: evento.data, ativo: evento.ativo },
       inscricoes: ins,
       pessoaPorId,
-      baixarFoto: async (path) => {
-        const { data, error } = await supabase.storage.from('fotos').download(path)
-        if (error) throw error
-        return data
-      },
+      baixarFoto: (path) => api.baixarArquivo('fotos', path),
       aoProgredir,
     })
     setPacotes((ps) => [...ps.filter((p) => p.evento_id !== eventoId), pacote])
@@ -202,10 +188,9 @@ export function AppProvider({ children }) {
     const n = await contarFila().catch(() => 0)
     if (n) return avisar(`Há ${n} conferência(s) offline ainda não enviada(s). Conecte à internet antes de sair.`, 'erro')
     await apagarTudo().catch(() => {})
-    try { localStorage.removeItem(PERFIL) } catch { /* sem storage */ }
     setPacotes([])
-    await supabase.auth.signOut({ scope: navigator.onLine ? 'global' : 'local' })
-    setSession(null)
+    await api.sair().catch(() => {})
+    aplicarPerfil(null)
   }
 
   // ---------- Índices ----------
@@ -235,76 +220,18 @@ export function AppProvider({ children }) {
 
   // ---------- Ações ----------
   async function salvarPessoa(dados, eventosSelecionados, existente) {
-    // caminho novo (SQL 006): cadastro + inscrições numa transação só no banco
-    const { data: r, error: erroRpc } = await supabase.rpc('salvar_pessoa', {
-      p_pessoa: dados, p_eventos: eventosSelecionados, p_novo: !existente,
-    })
-    if (!erroRpc) {
-      r.inscricoes.forEach(aplicarInscricao)
-      setPessoas((ps) => {
-        const outros = ps.filter((p) => p.id !== r.pessoa.id)
-        return [...outros, r.pessoa].sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'))
-      })
-      return r.pessoa
-    }
-    // banco ainda sem o SQL 006: segue o caminho antigo, passo a passo
-    if (!(erroRpc.code === 'PGRST202' || /could not find the function/i.test(erroRpc.message))) throw erroRpc
-    const { id, ...campos } = dados
-    let pessoa
-    if (existente) {
-      const { data, error } = await supabase.from('pessoas').update(campos).eq('id', id).select().single()
-      if (error) throw error
-      pessoa = data
-    } else {
-      const { data, error } = await supabase.from('pessoas').insert({ id, ...campos }).select().single()
-      if (error) throw error
-      pessoa = data
-    }
-
-    const atuais = inscPorPessoa[pessoa.id] || []
-    const novos = []
-    // inscrever / reativar
-    for (const evId of eventosSelecionados) {
-      const ex = atuais.find((i) => i.evento_id === evId)
-      if (!ex) novos.push({ pessoa_id: pessoa.id, evento_id: evId, status: 'ativa' })
-      else if (ex.status !== 'ativa') {
-        const { data, error } = await supabase.from('inscricoes')
-          .update({ status: 'ativa', motivo_cancelamento: null, cancelado_em: null }).eq('id', ex.id).select().single()
-        if (error) throw error
-        aplicarInscricao(data)
-      }
-    }
-    if (novos.length) {
-      const { data, error } = await supabase.from('inscricoes').insert(novos).select()
-      if (error) throw error
-      data.forEach(aplicarInscricao)
-    }
-    // desmarcar
-    for (const ex of atuais.filter((i) => i.status === 'ativa' && !eventosSelecionados.includes(i.evento_id))) {
-      const { data, error } = await supabase.from('inscricoes')
-        .update({ status: 'cancelada', motivo_cancelamento: 'manual', cancelado_em: new Date().toISOString() })
-        .eq('id', ex.id).select().single()
-      if (error) throw error
-      aplicarInscricao(data)
-      await supabase.from('historico_cancelamento').insert({
-        evento_id: ex.evento_id, evento_nome: eventoPorId[ex.evento_id]?.nome, pessoa_id: pessoa.id,
-        pessoa_nome: pessoa.nome, status_anterior: 'inscrito', novo_status: 'desmarcado', origem: 'manual', motivo: 'manual',
-      })
-    }
-
+    // cadastro + inscrições numa transação só no banco
+    const r = await api.salvarPessoa(dados, eventosSelecionados, !existente)
+    r.inscricoes.forEach(aplicarInscricao)
     setPessoas((ps) => {
-      const outros = ps.filter((p) => p.id !== pessoa.id)
-      return [...outros, pessoa].sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'))
+      const outros = ps.filter((p) => p.id !== r.pessoa.id)
+      return [...outros, r.pessoa].sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'))
     })
-    return pessoa
+    return r.pessoa
   }
 
   async function excluirPessoa(p) {
-    const { error } = await supabase.from('pessoas').delete().eq('id', p.id)
-    if (error) throw error
-    if (p.foto_path) await supabase.storage.from('fotos').remove([p.foto_path])
-    const docs = (p.documentos || []).map((d) => d.path).filter(Boolean)
-    if (docs.length) await supabase.storage.from('documentos').remove(docs)
+    await api.excluirPessoa(p.id) // o servidor apaga a foto e os documentos guardados no sistema
     setPessoas((ps) => ps.filter((x) => x.id !== p.id))
     setInscricoes((is) => is.filter((i) => i.pessoa_id !== p.id))
   }
@@ -320,11 +247,14 @@ export function AppProvider({ children }) {
       return r.inscricao
     }
     if (!navigator.onLine) return offline()
-    const fn = tipo === 'abada' ? 'marcar_abada' : 'marcar_conferido'
-    const { data, error } = await supabase.rpc(fn, { p_pessoa: pessoaId, p_evento: eventoId, p_valor: valor })
-    // internet "ligada" mas sem resposta (rede do evento instável): guarda na fila
-    if (error && pacote && /fetch|network|Failed/i.test(error.message)) return offline()
-    if (error) throw error
+    let data
+    try {
+      data = await api.marcar(tipo === 'abada' ? 'abada' : 'conferido', pessoaId, eventoId, valor)
+    } catch (e) {
+      // internet "ligada" mas sem resposta (rede do evento instável): guarda na fila
+      if (pacote && !(e instanceof ErroApi)) return offline()
+      throw e
+    }
     aplicarInscricao(data)
     if (pacote) { // mantém a cópia offline em dia
       const novo = aplicarNoPacote(pacote, data)
@@ -335,27 +265,21 @@ export function AppProvider({ children }) {
   }
 
   async function salvarEvento(dados) {
-    const { id, ...campos } = dados
-    const q = id
-      ? supabase.from('eventos').update(campos).eq('id', id).select().single()
-      : supabase.from('eventos').insert(campos).select().single()
-    const { data, error } = await q
-    if (error) throw error
-    setEventos((es) => (id ? es.map((e) => (e.id === id ? data : e)) : [data, ...es]))
-    if (id && campos.ativo === false) await recarregar() // trigger cancela as inscrições
+    const data = await api.salvarEvento(dados)
+    setEventos((es) => (dados.id ? es.map((e) => (e.id === dados.id ? data : e)) : [data, ...es]))
+    if (dados.id && dados.ativo === false) await recarregar() // o banco cancela as inscrições
     return data
   }
 
   async function excluirEvento(id) {
-    const { error } = await supabase.from('eventos').delete().eq('id', id)
-    if (error) throw error
+    await api.excluirEvento(id)
     setEventos((es) => es.filter((e) => e.id !== id))
     setInscricoes((is) => is.filter((i) => i.evento_id !== id))
   }
 
   const role = profile?.role
   const valor = {
-    session, profile, role, carregarPerfil,
+    session, profile, role, carregarPerfil, entrar, trocarSenha,
     isAdmin: role === 'admin', isStaff: role === 'admin' || role === 'user', isLeitor: role === 'leitor',
     eventos: evEf, pessoas: peEf, inscricoes: inEf, carregando, recarregar,
     online, pacotes, pendentes, baixarOffline, sincronizarAgora, sair, virar, setVirar, dadosProntos,

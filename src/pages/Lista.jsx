@@ -35,7 +35,7 @@ export default function Lista() {
 
   return (
     <div>
-      <Titulo icone={Users}>Cadastros <span className="text-sm font-normal text-gray-500">({filtradas.length})</span></Titulo>
+      <Titulo icone={Users} acao={<a href="#New" className="inline-flex min-h-[44px] items-center gap-2 rounded-md bg-tinta px-4 text-[15px] font-semibold text-white hover:bg-purple-800 dark:bg-purple-300 dark:text-gray-900">Novo cadastro</a>}>Cadastros <span className="ml-1 align-middle font-sans text-base font-normal text-gray-500 dark:text-gray-400">{filtradas.length} pessoas</span></Titulo>
       <Card className="mb-4 grid gap-3 p-4 sm:grid-cols-[1fr_220px_160px]">
         <div className="relative">
           <Search className="absolute left-3 top-2.5 h-4 w-4 text-gray-400" />
@@ -69,9 +69,9 @@ export default function Lista() {
               </div>
             </div>
             <div className="flex shrink-0 gap-1">
-              <button title="Ver" onClick={() => setVer(p)} className="rounded-lg p-2 hover:bg-gray-100 dark:hover:bg-gray-700"><Eye className="h-4 w-4" /></button>
-              <button title="Editar" onClick={() => setEditar(p)} className="rounded-lg p-2 text-blue-600 hover:bg-blue-50 dark:hover:bg-gray-700"><Pencil className="h-4 w-4" /></button>
-              <button title="Excluir" onClick={() => setApagar(p)} className="rounded-lg p-2 text-red-500 hover:bg-red-50 dark:hover:bg-gray-700"><Trash2 className="h-4 w-4" /></button>
+              <button title="Ver" onClick={() => setVer(p)} className="grid h-11 w-11 place-items-center rounded-md hover:bg-gray-100 dark:hover:bg-gray-700"><Eye className="h-4 w-4" /></button>
+              <button title="Editar" onClick={() => setEditar(p)} className="grid h-11 w-11 place-items-center rounded-md text-purple-600 hover:bg-purple-50 dark:text-purple-300 dark:hover:bg-gray-700"><Pencil className="h-4 w-4" /></button>
+              <button title="Excluir" onClick={() => setApagar(p)} className="grid h-11 w-11 place-items-center rounded-md text-red-700 hover:bg-red-50 dark:text-red-300 dark:hover:bg-gray-700"><Trash2 className="h-4 w-4" /></button>
             </div>
           </div>
         ))}

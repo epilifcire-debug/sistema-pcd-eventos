@@ -1,20 +1,27 @@
 {
   "name": "sistema-pcd-eventos",
   "private": true,
-  "version": "1.3.2",
+  "version": "2.0.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
-    "importar": "node scripts/importar-backup.mjs",
-    "teste:offline": "node scripts/teste-offline.mjs"
+    "teste:offline": "node scripts/teste-offline.mjs",
+    "start": "node server.mjs",
+    "importar": "node server/importar-supabase.mjs"
   },
   "dependencies": {
-    "@supabase/supabase-js": "^2.45.0",
+    "@fontsource/big-shoulders-display": "^5.3.1",
+    "@fontsource/onest": "^5.3.2",
+    "bcryptjs": "^2.4.3",
+    "cookie-parser": "^1.4.7",
     "date-fns": "^3.6.0",
+    "express": "^4.22.3",
+    "jsonwebtoken": "^9.0.3",
     "jszip": "^3.10.1",
     "lucide-react": "^0.460.0",
+    "pg": "^8.23.1",
     "react": "^18.3.1",
     "react-dom": "^18.3.1"
   },
@@ -26,5 +33,8 @@
     "tailwindcss": "^3.4.10",
     "vite": "^5.4.2",
     "vite-plugin-pwa": "^0.20.5"
+  },
+  "engines": {
+    "node": ">=20"
   }
 }

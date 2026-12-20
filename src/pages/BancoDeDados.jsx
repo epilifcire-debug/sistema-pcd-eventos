@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { Database, Search, FileSpreadsheet, Images, Package, AlertTriangle, Download, ShieldAlert } from 'lucide-react'
 import { useApp, contaNoEvento } from '../lib/store'
-import { supabase } from '../lib/supabase'
+import { api } from '../lib/api'
 import { chavePessoa } from '../lib/relatorios'
 import { normalizar, soDigitos, dataBR, gerarCSV, baixarArquivo, carimbo, nomeArquivo, cx } from '../lib/utils'
 import { Badge, Botao, Card, Contador, Foto, Modal, Selecao, Titulo, Vazio, inputCls } from '../components/ui'
@@ -62,8 +62,8 @@ export default function BancoDeDados() {
     setProgresso({ feito: 0, total: comFoto.length })
     for (let i = 0; i < comFoto.length; i += 8) {
       await Promise.all(comFoto.slice(i, i + 8).map(async (l) => {
-        const { data, error } = await supabase.storage.from('fotos').download(l.foto_path)
-        if (error || !data) falhas.push(l.nome)
+        const data = await api.baixarArquivo('fotos', l.foto_path).catch(() => null)
+        if (!data) falhas.push(l.nome)
         else pasta.file(arquivoFoto(l), data)
       }))
       setProgresso({ feito: Math.min(i + 8, comFoto.length), total: comFoto.length })
@@ -78,7 +78,7 @@ export default function BancoDeDados() {
 
   return (
     <div>
-      <Titulo icone={Database}>Banco de Dados — Pessoas e Fotos</Titulo>
+      <Titulo icone={Database}>Configurações</Titulo>
       <p className="mb-4 flex items-start gap-2 rounded-xl bg-amber-50 p-3 text-xs text-amber-800 dark:bg-amber-900/20 dark:text-amber-300">
         <ShieldAlert className="h-4 w-4 shrink-0" />
         Dados pessoais e fotos protegidos pela LGPD. Baixe apenas para uso no sistema de acesso do evento e apague as cópias depois.

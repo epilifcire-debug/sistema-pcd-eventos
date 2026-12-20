@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react'
 import { Settings, HardDrive, Link2, Unlink, FolderOpen, UploadCloud, CheckCircle2 } from 'lucide-react'
 import { useApp } from '../lib/store'
-import { supabase } from '../lib/supabase'
-import { driveAcao, enviarParaDrive, linkPastaDrive } from '../lib/drive'
+import { api } from '../lib/api'
+import { enviarParaDrive, linkPastaDrive } from '../lib/drive'
 import { dataHora } from '../lib/utils'
 import { Badge, Botao, Card, Confirmar, Titulo } from '../components/ui'
 
@@ -26,8 +26,8 @@ export default function Configuracoes() {
   async function conectar() {
     setOcupado(true)
     try {
-      const r = await driveAcao({ action: 'auth_url', email: drive.email || '' })
-      window.location.href = (await r.json()).url
+      const r = await api.driveConectar(drive.email || '')
+      window.location.href = r.url
     } catch (e) {
       avisar(e.message, 'erro')
       setOcupado(false)
@@ -44,8 +44,7 @@ export default function Configuracoes() {
         const velhos = p.documentos.filter((d) => d.path)
         const arquivos = []
         for (const d of velhos) {
-          const { data, error } = await supabase.storage.from('documentos').download(d.path)
-          if (error) throw error
+          const data = await api.baixarArquivo('documentos', d.path)
           arquivos.push(new File([data], d.nome || d.path.split('/').pop(), { type: data.type }))
         }
         const r = await enviarParaDrive({ id: p.id, nome: p.nome, cpf: p.cpf, drive_pasta_id: p.drive_pasta_id }, arquivos)
@@ -53,9 +52,8 @@ export default function Configuracoes() {
           ...p.documentos.filter((d) => !d.path),
           ...r.arquivos.map((a) => ({ nome: a.nome, drive_id: a.drive_id, mime: a.mime })),
         ]
-        const { error } = await supabase.from('pessoas').update({ documentos, drive_pasta_id: r.pasta_id }).eq('id', p.id)
-        if (error) throw error
-        await supabase.storage.from('documentos').remove(velhos.map((d) => d.path))
+        await api.atualizarDocumentos(p.id, documentos, r.pasta_id)
+        for (const d of velhos) await api.removerArquivo('documentos', d.path)
       } catch {
         falhas++
       }
@@ -77,7 +75,7 @@ export default function Configuracoes() {
         {drive.conectado ? (
           <div className="space-y-3 text-sm">
             <div className="flex flex-wrap items-center gap-2">
-              <Badge cor="verde"><CheckCircle2 className="h-3 w-3" /> Conectado</Badge>
+              <Badge cor="verde">Conectado</Badge>
               <span className="font-medium">{drive.email}</span>
               {drive.conectado_em && <span className="text-xs text-gray-500">desde {dataHora(drive.conectado_em)}</span>}
             </div>
@@ -87,12 +85,12 @@ export default function Configuracoes() {
             <div className="flex flex-wrap gap-2">
               {drive.pasta_raiz && (
                 <a href={linkPastaDrive(drive.pasta_raiz)} target="_blank" rel="noreferrer"
-                  className="inline-flex items-center gap-2 rounded-lg border border-gray-300 px-4 py-2 text-sm dark:border-gray-600">
+                  className="inline-flex min-h-[44px] items-center gap-2 rounded-md border border-gray-200 bg-white px-4 text-[15px] font-semibold dark:border-gray-700 dark:bg-gray-800">
                   <FolderOpen className="h-4 w-4" /> Abrir "Documentos PcD"
                 </a>
               )}
-              <Botao v="contorno" onClick={conectar} carregando={ocupado}><Link2 className="h-4 w-4" /> Reconectar</Botao>
-              <Botao v="contorno" className="text-red-500" onClick={() => setDesconectar(true)}><Unlink className="h-4 w-4" /> Desconectar</Botao>
+              <Botao v="contorno" onClick={conectar} carregando={ocupado}><Link2 className="h-4 w-4" /> Reconectar conta Google</Botao>
+              <Botao v="perigo" onClick={() => setDesconectar(true)}><Unlink className="h-4 w-4" /> Desconectar</Botao>
             </div>
           </div>
         ) : (
@@ -124,11 +122,11 @@ export default function Configuracoes() {
         </Card>
       )}
 
-      <Confirmar aberto={desconectar} titulo="Desconectar Google Drive" textoSim="Desconectar"
+      <Confirmar aberto={desconectar} titulo="Desconectar Google Drive" textoSim="Desconectar o Drive"
         texto="Os arquivos continuam no Drive, mas o sistema não vai conseguir abrir nem enviar documentos até conectar de novo."
         onNao={() => setDesconectar(false)}
         onSim={async () => {
-          try { await driveAcao({ action: 'disconnect' }); await carregarDrive(); avisar('Desconectado') } catch (e) { avisar(e.message, 'erro') }
+          try { await api.driveDesconectar(); await carregarDrive(); avisar('Desconectado') } catch (e) { avisar(e.message, 'erro') }
           setDesconectar(false)
         }} />
     </div>

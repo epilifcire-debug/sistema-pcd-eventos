@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { Printer, DownloadCloud, UploadCloud, AlertOctagon } from 'lucide-react'
 import { useApp, contaNoEvento } from '../lib/store'
-import { supabase, buscarTudo } from '../lib/supabase'
+import { api } from '../lib/api'
 import { dataBR, dataHora, baixarArquivo, carimbo, cx } from '../lib/utils'
 import { Botao, Card, Confirmar, Foto, Selecao, Titulo } from '../components/ui'
 
@@ -30,9 +30,8 @@ export default function Impressao() {
   async function exportar() {
     if (!isAdmin) return
     try {
-      const [ev2, pe, ins, hist] = await Promise.all([
-        buscarTudo('eventos'), buscarTudo('pessoas'), buscarTudo('inscricoes'), buscarTudo('historico_cancelamento'),
-      ])
+      const [d0, hist] = await Promise.all([api.dados(), api.historico()])
+      const { eventos: ev2, pessoas: pe, inscricoes: ins } = d0
       const dados = { versao: 2, gerado_em: new Date().toISOString(), eventos: ev2, pessoas: pe, inscricoes: ins, historico_cancelamento: hist }
       baixarArquivo(JSON.stringify(dados, null, 2), `backup_pcd_${carimbo()}.json`, 'application/json')
     } catch (e) { avisar(e.message, 'erro') }
@@ -44,14 +43,7 @@ export default function Impressao() {
     try {
       const d = JSON.parse(await file.text())
       if (d.versao !== 2) throw new Error('Arquivo não é um backup deste sistema. Para o backup do Base44 use o script de importação.')
-      const limpa = (arr, sem = []) => (arr || []).map((x) => Object.fromEntries(Object.entries(x).filter(([k]) => !sem.includes(k))))
-      if (d.eventos?.length) { const { error } = await supabase.from('eventos').upsert(limpa(d.eventos)); if (error) throw error }
-      if (d.pessoas?.length) { const { error } = await supabase.from('pessoas').upsert(limpa(d.pessoas, ['cpf_digitos'])); if (error) throw error }
-      if (d.inscricoes?.length) {
-        const { error } = await supabase.from('inscricoes').upsert(limpa(d.inscricoes, ['id']), { onConflict: 'pessoa_id,evento_id' })
-        if (error) throw error
-      }
-      if (d.historico_cancelamento?.length) await supabase.from('historico_cancelamento').upsert(d.historico_cancelamento)
+      await api.importar({ eventos: d.eventos, pessoas: d.pessoas, inscricoes: d.inscricoes, historico_cancelamento: d.historico_cancelamento })
       await recarregar()
       avisar('Backup importado!')
     } catch (e) { avisar('Erro: ' + e.message, 'erro') } finally { setImportando(false) }
@@ -60,7 +52,7 @@ export default function Impressao() {
   return (
     <div>
       <div className="no-print">
-        <Titulo icone={Printer}>Impressão</Titulo>
+        <Titulo icone={Printer}>Relatórios</Titulo>
         <Card className="mb-4 space-y-3 p-4">
           <Selecao value={ev} onChange={(e) => setEv(e.target.value)}>
             <option value="">Todos os cadastros</option>
@@ -122,7 +114,7 @@ export default function Impressao() {
         {isAdmin && (
         <Card className="p-4">
           <div className="mb-1 font-semibold">Backup</div>
-          <p className="mb-3 text-xs text-gray-500">Baixa eventos, cadastros, inscrições e histórico em JSON (as fotos ficam no Supabase Storage).</p>
+          <p className="mb-3 text-xs text-gray-500">Baixa eventos, cadastros, inscrições e histórico em JSON (as fotos ficam no banco do app).</p>
           <div className="flex flex-wrap gap-2">
             <Botao v="contorno" onClick={exportar}><DownloadCloud className="h-4 w-4" /> Exportar JSON</Botao>
             <label className={cx('inline-flex cursor-pointer items-center gap-2 rounded-lg border border-gray-300 px-4 py-2 text-sm dark:border-gray-600', importando && 'opacity-50')}>
@@ -134,10 +126,10 @@ export default function Impressao() {
         </Card>
         )}
         {isAdmin && (
-          <Card className="border border-red-200 p-4 dark:border-red-900">
-            <div className="mb-1 flex items-center gap-2 font-semibold text-red-600"><AlertOctagon className="h-4 w-4" /> Resetar sistema</div>
+          <Card className="!border-red-700 p-4 dark:!border-red-300">
+            <div className="mb-1 flex items-center gap-2 font-semibold text-red-700 dark:text-red-300"><AlertOctagon className="h-4 w-4" /> Resetar sistema</div>
             <p className="mb-3 text-xs text-gray-500">Apaga TODOS os cadastros, eventos, inscrições e histórico. Faça um backup antes.</p>
-            <Botao v="perigo" onClick={() => setReset(true)}>Resetar</Botao>
+            <Botao v="perigo" onClick={() => setReset(true)}>Zerar o sistema</Botao>
           </Card>
         )}
       </div>
@@ -146,8 +138,7 @@ export default function Impressao() {
         texto="Isso não pode ser desfeito. Todos os cadastros, eventos, inscrições e histórico serão apagados."
         onNao={() => setReset(false)}
         onSim={async () => {
-          const { error } = await supabase.rpc('resetar_sistema')
-          if (error) avisar(error.message, 'erro'); else { avisar('Sistema resetado'); await recarregar() }
+          try { await api.resetar(); avisar('Sistema resetado'); await recarregar() } catch (e) { avisar(e.message, 'erro') }
           setReset(false)
         }} />
     </div>

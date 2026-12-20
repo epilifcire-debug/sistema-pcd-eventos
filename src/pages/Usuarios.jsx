@@ -1,22 +1,13 @@
 import { useCallback, useEffect, useState } from 'react'
 import { UserCog, Plus, KeyRound, Pencil, Trash2 } from 'lucide-react'
 import { useApp } from '../lib/store'
-import { supabase } from '../lib/supabase'
+import { api } from '../lib/api'
 import { Badge, Botao, Card, Campo, Confirmar, Modal, Selecao, Titulo, Vazio } from '../components/ui'
 import { loginParaEmail, nomeDeLogin, normalizarUsuario } from '../lib/utils'
 
-const PERFIS = { admin: 'Administrador', user: 'Usuário', leitor: 'Leitor' }
+const PERFIS = { admin: 'Admin', user: 'Equipe', leitor: 'Portaria' }
 
-async function chamar(body) {
-  const { data, error } = await supabase.functions.invoke('admin-users', { body })
-  if (error) {
-    let msg = error.message
-    try { msg = (await error.context.json()).error || msg } catch { /* sem corpo */ }
-    throw new Error(msg)
-  }
-  if (data?.error) throw new Error(data.error)
-  return data
-}
+const chamar = (body) => api.usuario(body)
 
 function FormUsuario({ usuario, onFechar, onSalvo }) {
   const { isAdmin, avisar } = useApp()
@@ -54,14 +45,14 @@ function FormUsuario({ usuario, onFechar, onSalvo }) {
       )}
       <Campo label="Perfil">
         <Selecao value={f.role} onChange={(e) => setF({ ...f, role: e.target.value })}>
-          {isAdmin && <option value="admin">Administrador</option>}
-          <option value="user">Usuário</option>
-          <option value="leitor">Leitor</option>
+          {isAdmin && <option value="admin">Admin</option>}
+          <option value="user">Equipe</option>
+          <option value="leitor">Portaria (só conferência)</option>
         </Selecao>
       </Campo>
       {f.role === 'leitor' && (
         <div className="space-y-2 rounded-lg bg-gray-50 p-3 text-sm dark:bg-gray-900">
-          <div className="text-xs text-gray-500">O leitor só vê as telas marcadas e não desfaz conferências.</div>
+          <div className="text-xs text-gray-500">A portaria só vê as telas marcadas e não desfaz conferências.</div>
           <label className="flex items-center gap-2"><input type="checkbox" className="h-4 w-4 accent-purple-600" checked={f.acesso_conferidos} onChange={(e) => setF({ ...f, acesso_conferidos: e.target.checked })} /> Acesso a Conferidos</label>
           <label className="flex items-center gap-2"><input type="checkbox" className="h-4 w-4 accent-purple-600" checked={f.acesso_abada} onChange={(e) => setF({ ...f, acesso_abada: e.target.checked })} /> Acesso a Abadá</label>
         </div>
@@ -71,7 +62,7 @@ function FormUsuario({ usuario, onFechar, onSalvo }) {
       )}
       <div className="flex justify-end gap-2">
         <Botao type="button" v="secundario" onClick={onFechar}>Cancelar</Botao>
-        <Botao carregando={ok}>Salvar</Botao>
+        <Botao carregando={ok}>{novo ? 'Criar usuário' : 'Salvar usuário'}</Botao>
       </div>
     </form>
   )
@@ -86,8 +77,7 @@ export default function Usuarios() {
   const [apagar, setApagar] = useState(null)
 
   const carregar = useCallback(async () => {
-    const { data, error } = await supabase.from('profiles').select('*').order('nome')
-    if (error) avisar(error.message, 'erro'); else setLista(data)
+    try { setLista(await api.usuarios()) } catch (e) { avisar(e.message, 'erro') }
   }, [avisar])
   useEffect(() => { carregar() }, [carregar])
 
@@ -101,7 +91,7 @@ export default function Usuarios() {
         {lista.length === 0 && <Vazio>Nenhum usuário.</Vazio>}
         {lista.map((u) => (
           <div key={u.id} className="flex items-center gap-3 p-4">
-            <div className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-gradient-to-br from-purple-600 to-pink-500 font-bold text-white">
+            <div className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-purple-50 font-semibold text-purple-600 dark:bg-gray-700 dark:text-purple-300">
               {(u.nome || nomeDeLogin(u.email) || '?').trim()[0]?.toUpperCase()}
             </div>
             <div className="min-w-0 flex-1">
@@ -118,10 +108,10 @@ export default function Usuarios() {
             </div>
             {podeEditar(u) && (
               <div className="flex shrink-0 gap-1">
-                <button title="Editar" onClick={() => setForm(u)} className="rounded-lg p-2 text-blue-600 hover:bg-blue-50 dark:hover:bg-gray-700"><Pencil className="h-4 w-4" /></button>
-                <button title="Redefinir senha" onClick={() => { setSenha(u); setNovaSenha('') }} className="rounded-lg p-2 text-amber-600 hover:bg-amber-50 dark:hover:bg-gray-700"><KeyRound className="h-4 w-4" /></button>
+                <button title="Editar" onClick={() => setForm(u)} className="grid h-11 w-11 place-items-center rounded-md text-purple-600 hover:bg-purple-50 dark:text-purple-300 dark:hover:bg-gray-700"><Pencil className="h-4 w-4" /></button>
+                <button title="Redefinir senha" onClick={() => { setSenha(u); setNovaSenha('') }} className="grid h-11 w-11 place-items-center rounded-md text-orange-700 hover:bg-orange-50 dark:text-orange-300 dark:hover:bg-gray-700"><KeyRound className="h-4 w-4" /></button>
                 {isAdmin && u.id !== profile.id && (
-                  <button title="Excluir" onClick={() => setApagar(u)} className="rounded-lg p-2 text-red-500 hover:bg-red-50 dark:hover:bg-gray-700"><Trash2 className="h-4 w-4" /></button>
+                  <button title="Excluir" onClick={() => setApagar(u)} className="grid h-11 w-11 place-items-center rounded-md text-red-700 hover:bg-red-50 dark:text-red-300 dark:hover:bg-gray-700"><Trash2 className="h-4 w-4" /></button>
                 )}
               </div>
             )}
@@ -140,11 +130,11 @@ export default function Usuarios() {
           catch (err) { avisar(err.message, 'erro') }
         }}>
           <Campo label="Nova senha provisória" value={novaSenha} onChange={(e) => setNovaSenha(e.target.value)} />
-          <div className="flex justify-end"><Botao>Redefinir</Botao></div>
+          <div className="flex justify-end"><Botao>Redefinir senha</Botao></div>
         </form>
       </Modal>
 
-      <Confirmar aberto={!!apagar} titulo="Excluir usuário" textoSim="Excluir"
+      <Confirmar aberto={!!apagar} titulo="Excluir usuário" textoSim="Excluir usuário"
         texto={`Excluir a conta de ${apagar?.nome || nomeDeLogin(apagar?.email)}? Para só bloquear o acesso, prefira desativar.`}
         onNao={() => setApagar(null)}
         onSim={async () => {

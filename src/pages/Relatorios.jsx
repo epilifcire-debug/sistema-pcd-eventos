@@ -146,7 +146,7 @@ function TabelaPicos({ dados, compacta }) {
                 <td className="px-2 text-right">{f.acumulado}</td>
                 {!compacta && (
                   <td className="pl-2">
-                    <div className="h-3 rounded bg-gradient-to-r from-purple-600 to-pink-500" style={{ width: `${max ? (f.qtd / max) * 100 : 0}%` }} />
+                    <div className="h-3 rounded bg-purple-600 dark:bg-purple-300" style={{ width: `${max ? (f.qtd / max) * 100 : 0}%` }} />
                   </td>
                 )}
               </tr>
@@ -422,7 +422,7 @@ export default function Relatorios() {
       <div className="no-print mb-4 flex gap-1 overflow-x-auto rounded-xl bg-white p-1 shadow dark:bg-gray-800">
         {abas.map(([k, r]) => (
           <button key={k} onClick={() => setAba(k)}
-            className={cx('whitespace-nowrap rounded-lg px-4 py-2 text-sm transition', aba === k ? 'bg-gradient-to-r from-purple-600 to-pink-500 text-white' : 'hover:bg-gray-100 dark:hover:bg-gray-700')}>
+            className={cx('whitespace-nowrap rounded-lg px-4 py-2 text-sm transition', aba === k ? 'bg-tinta font-semibold text-white dark:bg-purple-300 dark:text-gray-900' : 'hover:bg-gray-100 dark:hover:bg-gray-700')}>
             {r}
           </button>
         ))}

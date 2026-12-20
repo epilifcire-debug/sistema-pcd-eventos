@@ -35,7 +35,7 @@ export default function Calendario() {
 
   return (
     <div>
-      <Titulo icone={CalendarDays}>Calendário</Titulo>
+      <Titulo icone={CalendarDays}>Eventos</Titulo>
       <div className="grid gap-4 lg:grid-cols-[1fr_320px]">
         <Card className="p-4">
           <div className="mb-3 flex items-center justify-between">
@@ -61,7 +61,7 @@ export default function Calendario() {
                     k === hoje && 'font-bold text-purple-600')}>
                   <div>{format(d, 'd')}</div>
                   {evs.slice(0, 2).map((e) => (
-                    <div key={e.id} className={cx('mt-0.5 truncate rounded px-1 text-[10px] text-white', e.ativo ? 'bg-gradient-to-r from-purple-600 to-pink-500' : 'bg-gray-400')}>{e.nome}</div>
+                    <div key={e.id} className={cx('mt-0.5 truncate rounded px-1 text-[12px] font-medium', e.ativo ? 'bg-tinta text-white dark:bg-purple-300 dark:text-gray-900' : 'bg-gray-200 text-gray-600 dark:bg-gray-700 dark:text-gray-300')}>{e.nome}</div>
                   ))}
                   {evs.length > 2 && <div className="text-[10px] text-gray-500">+{evs.length - 2}</div>}
                 </button>

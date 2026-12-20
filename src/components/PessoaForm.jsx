@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Camera, ImagePlus, FileUp, Trash2, FileText, Save, FolderOpen, HardDrive } from 'lucide-react'
 import { useApp } from '../lib/store'
-import { supabase, comprimirImagem } from '../lib/supabase'
-import { enviarParaDrive, driveAcao, abrirDocumento, linkPastaDrive } from '../lib/drive'
+import { api, comprimirImagem } from '../lib/api'
+import { enviarParaDrive, removerDoDrive, abrirDocumento, linkPastaDrive } from '../lib/drive'
 import { mascaraCPF, mascaraTelefone, cpfValido, soDigitos, dataBR, cx } from '../lib/utils'
 import { Botao, Campo, Foto, Selecao, inputCls } from './ui'
 
@@ -67,12 +67,11 @@ export default function PessoaForm({ pessoa, onSalvo }) {
       if (novaFoto) {
         const blob = await comprimirImagem(novaFoto.file)
         const caminho = `${id}/${Date.now()}.jpg`
-        const { error } = await supabase.storage.from('fotos').upload(caminho, blob, { contentType: 'image/jpeg' })
-        if (error) throw error
-        if (f.foto_path) await supabase.storage.from('fotos').remove([f.foto_path])
+        await api.enviarArquivo('fotos', caminho, blob, 'image/jpeg')
+        if (f.foto_path) await api.removerArquivo('fotos', f.foto_path)
         foto_path = caminho
       }
-      // Documentos: Google Drive (se conectado) ou Supabase
+      // Documentos: Google Drive (se conectado) ou banco do app
       let documentos = (f.documentos || []).filter((d) => !docsRemovidos.includes(chaveDoc(d)))
       let drive_pasta_id = f.drive_pasta_id || null
       if (novosDocs.length) {
@@ -90,17 +89,16 @@ export default function PessoaForm({ pessoa, onSalvo }) {
         } else {
           for (const file of arquivos) {
             const caminho = `${id}/${Date.now()}_${file.name.replace(/[^\w.-]+/g, '_')}`
-            const { error } = await supabase.storage.from('documentos').upload(caminho, file)
-            if (error) throw error
+            await api.enviarArquivo('documentos', caminho, file, file.type)
             documentos.push({ nome: file.name, path: caminho })
           }
         }
       }
       const removidos = (f.documentos || []).filter((d) => docsRemovidos.includes(chaveDoc(d)))
-      const doSupabase = removidos.filter((d) => d.path).map((d) => d.path)
-      if (doSupabase.length) await supabase.storage.from('documentos').remove(doSupabase)
+      const doBanco = removidos.filter((d) => d.path).map((d) => d.path)
+      for (const c of doBanco) await api.removerArquivo('documentos', c)
       for (const d of removidos.filter((x) => x.drive_id)) {
-        await driveAcao({ action: 'remover', id: d.drive_id }).catch(() => {}) // vai para a lixeira do Drive
+        await removerDoDrive(d.drive_id).catch(() => {}) // vai para a lixeira do Drive
       }
 
       const dados = {
@@ -116,10 +114,7 @@ export default function PessoaForm({ pessoa, onSalvo }) {
       }
       onSalvo?.()
     } catch (err) {
-      // CPF repetido barrado pelo banco (índice pessoas_cpf_unico, SQL 006)
-      if (err.code === '23505' && /cpf/i.test(err.message + ' ' + (err.details || ''))) {
-        avisar('Este CPF já está cadastrado em outra pessoa. Edite o cadastro existente.', 'erro')
-      } else avisar('Erro ao salvar: ' + err.message, 'erro')
+      avisar(err.status === 409 ? err.message : 'Erro ao salvar: ' + err.message, 'erro')
     } finally {
       setSalvando(false)
     }
@@ -135,11 +130,11 @@ export default function PessoaForm({ pessoa, onSalvo }) {
           <Foto path={f.foto_path} nome={f.nome} className="h-24 w-24" />
         )}
         <div className="flex flex-wrap gap-2">
-          <label className="inline-flex cursor-pointer items-center gap-2 rounded-lg bg-purple-600 px-3 py-2 text-sm text-white hover:bg-purple-700">
+          <label className="inline-flex min-h-[44px] cursor-pointer items-center gap-2 rounded-md bg-tinta px-4 text-[15px] font-semibold text-white hover:bg-purple-800 dark:bg-purple-300 dark:text-gray-900">
             <Camera className="h-4 w-4" /> Câmera
             <input type="file" accept="image/*" capture="environment" className="hidden" onChange={escolherFoto} />
           </label>
-          <label className="inline-flex cursor-pointer items-center gap-2 rounded-lg bg-gray-100 px-3 py-2 text-sm hover:bg-gray-200 dark:bg-gray-700">
+          <label className="inline-flex min-h-[44px] cursor-pointer items-center gap-2 rounded-md border border-gray-200 bg-white px-4 text-[15px] font-medium hover:bg-gray-50 dark:border-gray-700 dark:bg-gray-800">
             <ImagePlus className="h-4 w-4" /> Galeria
             <input type="file" accept="image/*" className="hidden" onChange={escolherFoto} />
           </label>
@@ -186,8 +181,9 @@ export default function PessoaForm({ pessoa, onSalvo }) {
               return (
                 <button type="button" key={e.id}
                   onClick={() => setSel((s) => (on ? s.filter((x) => x !== e.id) : [...s, e.id]))}
-                  className={cx('rounded-full border px-3 py-1.5 text-sm transition',
-                    on ? 'border-purple-600 bg-purple-600 text-white' : 'border-gray-300 dark:border-gray-600 hover:border-purple-400')}>
+                  aria-pressed={on}
+                  className={cx('min-h-[44px] rounded-md border px-4 text-[15px] transition-colors',
+                    on ? 'border-purple-600 bg-purple-50 font-semibold text-purple-600 dark:bg-gray-700 dark:text-purple-300' : 'border-gray-200 bg-white dark:border-gray-700 dark:bg-gray-800 hover:border-purple-400')}>
                   {e.nome}{e.data ? ` · ${dataBR(e.data)}` : ''}
                 </button>
               )
@@ -229,7 +225,7 @@ export default function PessoaForm({ pessoa, onSalvo }) {
             </div>
           ))}
           <div className="flex flex-wrap gap-2">
-            <label className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-dashed border-gray-300 dark:border-gray-600 px-3 py-2 text-sm hover:bg-gray-50 dark:hover:bg-gray-700">
+            <label className="inline-flex min-h-[44px] cursor-pointer items-center gap-2 rounded-md border border-dashed border-gray-300 px-4 text-[15px] hover:bg-gray-50 dark:border-gray-600 dark:hover:bg-gray-700">
               <Camera className="h-4 w-4" /> Fotografar documento
               <input type="file" accept="image/*" capture="environment" className="hidden"
                 onChange={(e) => {
@@ -238,7 +234,7 @@ export default function PessoaForm({ pessoa, onSalvo }) {
                   if (file) setNovosDocs((n) => [...n, new File([file], nomeFotoDoc(), { type: file.type || 'image/jpeg' })])
                 }} />
             </label>
-            <label className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-dashed border-gray-300 dark:border-gray-600 px-3 py-2 text-sm hover:bg-gray-50 dark:hover:bg-gray-700">
+            <label className="inline-flex min-h-[44px] cursor-pointer items-center gap-2 rounded-md border border-dashed border-gray-300 px-4 text-[15px] hover:bg-gray-50 dark:border-gray-600 dark:hover:bg-gray-700">
               <FileUp className="h-4 w-4" /> Anexar arquivo
               <input type="file" multiple accept="image/*,application/pdf" className="hidden"
                 onChange={(e) => {
@@ -259,7 +255,7 @@ export default function PessoaForm({ pessoa, onSalvo }) {
 
       <div className="fixed inset-x-0 bottom-0 z-40 border-t border-gray-200 dark:border-gray-700 bg-white/95 dark:bg-gray-800/95 p-3 pb-[max(env(safe-area-inset-bottom),12px)] backdrop-blur sm:static sm:border-0 sm:bg-transparent sm:p-0">
         <Botao className="w-full sm:w-auto" carregando={salvando}>
-          <Save className="h-4 w-4" /> {editando ? 'Atualizar' : 'Salvar cadastro'}
+          <Save className="h-4 w-4" /> {editando ? 'Salvar alterações' : 'Salvar cadastro'}
         </Botao>
       </div>
     </form>

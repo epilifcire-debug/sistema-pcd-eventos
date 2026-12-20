@@ -1,0 +1,7 @@
+DISPLAY_NAME=Sistema PCD Eventos
+DESCRIPTION=Cadastro e conferencia de PCD em eventos (PWA) - by efcsys
+LANGUAGE=node
+VERSION=recommended
+MEMORY=512
+SUBDOMAIN=sistemapcd
+CUSTOM_COMMAND=npm ci --include=dev --no-audit --no-fund && npm run build && node server.mjs

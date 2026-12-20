@@ -1,39 +1,41 @@
 import { Component, useEffect, useState } from 'react'
-import { RefreshCw, Home, Sparkles } from 'lucide-react'
+import { RefreshCw, Home } from 'lucide-react'
 
-// Telas de estado com a identidade do Sistema PCD: 404, erro e aviso de nova versão.
+// Telas de estado com a identidade do Sistema PCD (ingresso com canhoto): 404, erro e aviso de nova versão.
 
-const FUNDO = { background: 'linear-gradient(135deg,#8338ec,#ff006e,#ffbe0b)' }
-
-function Moldura({ titulo, texto, children, codigo }) {
+function Ingresso({ codigo, legenda, titulo, texto, children }) {
   return (
-    <div className="grid min-h-screen place-items-center p-4" style={FUNDO}>
-      <div className="w-full max-w-sm rounded-2xl bg-white p-6 text-center shadow-xl dark:bg-gray-800">
-        <img src="./logos/point.png" alt="Point do Ingresso" className="mx-auto mb-3 h-20 w-20 object-contain" />
-        {codigo && <div className="mb-1 text-5xl font-black tracking-tight text-purple-600">{codigo}</div>}
-        <h1 className="mb-2 text-lg font-bold text-gray-900 dark:text-white">{titulo}</h1>
-        <p className="mb-5 text-sm text-gray-500 dark:text-gray-400">{texto}</p>
-        <div className="flex flex-wrap justify-center gap-2">{children}</div>
-        <a href="https://www.efcsys.com" target="_blank" rel="noreferrer" className="mt-6 block text-xs text-gray-400 hover:text-gray-600">by: efcsys</a>
-        <span className="block text-[10px] text-gray-400 opacity-70">v{__APP_VERSION__}</span>
+    <div className="flex overflow-hidden rounded-ingresso border border-gray-200 bg-white text-left shadow-[0_1px_2px_rgba(30,11,63,0.06)] dark:border-gray-700 dark:bg-gray-800">
+      <div className="flex w-[110px] shrink-0 flex-col items-center justify-center gap-1 bg-tinta text-white">
+        <span className="font-cartaz text-[56px] font-bold leading-[0.9]">{codigo}</span>
+        <span className="text-[13px] opacity-80">{legenda}</span>
+      </div>
+      <div className="serrilha-v" />
+      <div className="flex flex-1 flex-col justify-center gap-3 p-6">
+        <h1 className="font-cartaz text-[32px] font-semibold leading-none text-tinta dark:text-white">{titulo}</h1>
+        <p className="text-[15px] leading-relaxed text-gray-500 dark:text-gray-400">{texto}</p>
+        <div className="flex flex-wrap gap-2">{children}</div>
+        <div className="text-xs text-gray-500 dark:text-gray-400">
+          <a href="https://www.efcsys.com" target="_blank" rel="noreferrer" className="hover:text-tinta">by: efcsys</a>
+          <span className="ml-1.5 text-[11px]">v{__APP_VERSION__}</span>
+        </div>
       </div>
     </div>
   )
 }
 
-const btn = 'inline-flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-medium transition active:scale-[.98]'
+const btn = 'inline-flex min-h-[48px] items-center gap-2 rounded-md px-5 text-[15px] font-semibold'
+const btnPrim = btn + ' bg-tinta text-white hover:bg-purple-800 dark:bg-purple-300 dark:text-gray-900'
+const btnSec = btn + ' border border-gray-200 bg-white text-tinta dark:border-gray-700 dark:bg-gray-800 dark:text-gray-100'
 
 // 404 dentro do app (endereço com # que não existe)
 export function NaoEncontrado() {
   return (
-    <div className="mx-auto max-w-md py-10 text-center">
-      <div className="text-6xl font-black text-purple-600">404</div>
-      <h2 className="mt-2 text-xl font-bold">Página não encontrada</h2>
-      <p className="mt-1 text-sm text-gray-500">Esse endereço não existe no Sistema PCD.</p>
-      <a href="#" className={btn + ' mt-5 bg-gradient-to-r from-purple-600 to-pink-500 text-white'}>
-        <Home className="h-4 w-4" /> Voltar ao início
-      </a>
-      <span className="mt-4 block text-[10px] text-gray-400 opacity-70">v{__APP_VERSION__}</span>
+    <div className="mx-auto max-w-xl py-8">
+      <Ingresso codigo="404" legenda="sem entrada" titulo="Esta página não existe"
+        texto="O endereço pode ter mudado ou foi digitado com erro. Os cadastros continuam no lugar.">
+        <a href="#" className={btnPrim}><Home className="h-4 w-4" /> Voltar ao início</a>
+      </Ingresso>
     </div>
   )
 }
@@ -53,14 +55,15 @@ export class LimiteDeErro extends Component {
   render() {
     if (!this.state.erro) return this.props.children
     return (
-      <Moldura titulo="Algo deu errado nesta tela" texto="Seus dados estão seguros. Recarregue para continuar; se o problema voltar, avise o administrador.">
-        <button onClick={() => window.location.reload()} className={btn + ' bg-gradient-to-r from-purple-600 to-pink-500 text-white'}>
-          <RefreshCw className="h-4 w-4" /> Recarregar
-        </button>
-        <button onClick={() => { window.location.hash = ''; window.location.reload() }} className={btn + ' bg-gray-100 text-gray-800 dark:bg-gray-700 dark:text-gray-100'}>
-          <Home className="h-4 w-4" /> Início
-        </button>
-      </Moldura>
+      <div className="grid min-h-screen place-items-center bg-gray-100 p-4 dark:bg-gray-900">
+        <div className="w-full max-w-xl">
+          <Ingresso codigo="!" legenda="parou aqui" titulo="Algo deu errado nesta tela"
+            texto="Seus dados estão seguros. Recarregue para continuar. Se o problema voltar, avise o administrador.">
+            <button onClick={() => window.location.reload()} className={btnPrim}><RefreshCw className="h-4 w-4" /> Recarregar a página</button>
+            <button onClick={() => { window.location.hash = ''; window.location.reload() }} className={btnSec}><Home className="h-4 w-4" /> Ir para o início</button>
+          </Ingresso>
+        </div>
+      </div>
     )
   }
 }
@@ -79,15 +82,19 @@ export function AvisoAtualizacao() {
   }, [])
   if (!atualizar) return null
   return (
-    <div className="fixed inset-x-0 bottom-0 z-[70] p-3 pb-[max(env(safe-area-inset-bottom),12px)] no-print">
-      <div className="mx-auto flex max-w-md items-center gap-3 rounded-2xl p-3 text-white shadow-2xl" style={FUNDO}>
-        <Sparkles className="h-6 w-6 shrink-0" />
-        <div className="min-w-0 flex-1 text-sm">
-          <div className="font-semibold">Nova versão do Sistema PCD</div>
-          <div className="text-xs opacity-90">Atualize quando não estiver no meio de uma conferência.</div>
+    <div className="no-print fixed inset-x-0 bottom-0 z-[70] p-3 pb-[max(env(safe-area-inset-bottom),12px)]" role="status">
+      <div className="mx-auto flex max-w-md flex-col gap-3 rounded-painel bg-tinta p-4 text-white">
+        <div className="flex items-start gap-3">
+          <RefreshCw className="mt-0.5 h-5 w-5 shrink-0 text-green-300" />
+          <div>
+            <div className="font-semibold">Nova versão do Sistema PCD</div>
+            <div className="mt-0.5 text-sm text-gray-200">Marcações guardadas sem internet não se perdem ao atualizar.</div>
+          </div>
         </div>
-        <button onClick={() => atualizar(true)} className="shrink-0 rounded-lg bg-white px-3 py-2 text-sm font-semibold text-purple-700">Atualizar</button>
-        <button onClick={() => setAtualizar(null)} className="shrink-0 rounded-lg px-2 py-2 text-xs opacity-90" aria-label="Depois">Depois</button>
+        <div className="flex justify-end gap-2">
+          <button onClick={() => setAtualizar(null)} className="min-h-[44px] rounded-md border border-white/30 px-4 text-sm">Depois</button>
+          <button onClick={() => atualizar(true)} className="min-h-[44px] rounded-md bg-white px-4 text-sm font-semibold text-tinta">Atualizar agora</button>
+        </div>
       </div>
     </div>
   )

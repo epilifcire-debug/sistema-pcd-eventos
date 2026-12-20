@@ -97,7 +97,7 @@ export const nomeArquivo = (s) =>
 export const cx = (...c) => c.filter(Boolean).join(' ')
 
 // ---------- Login por usuário (sem e-mail) ----------
-// O Supabase exige e-mail; usuários sem e-mail ganham um e-mail interno neste domínio.
+// O login sem e-mail ganha um e-mail interno neste domínio (usuario@pcd.efcsys.com).
 export const DOMINIO_LOGIN = 'pcd.efcsys.com'
 export const normalizarUsuario = (u) => normalizar(u).replace(/[^a-z0-9._-]/g, '')
 export const loginParaEmail = (login) => {

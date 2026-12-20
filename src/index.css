@@ -1,8 +1,26 @@
+
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
 html { -webkit-tap-highlight-color: transparent; }
+body { font-family: Onest, system-ui, sans-serif; color: #1e0b3f; background: #f4f3f7; }
+.dark body { color: #f3f0fa; background: #110a22; }
+:focus-visible { outline: 2px solid #5b21d6; outline-offset: 2px; }
+.dark :focus-visible { outline-color: #a27bff; }
+
+/* Ingresso/credencial: canhoto com serrilha (elemento do design system Point do Ingresso) */
+.serrilha-v { position: relative; border-left: 2px dashed #e2dfea; }
+.dark .serrilha-v { border-left-color: #2f2547; }
+.serrilha-v::before, .serrilha-v::after {
+  content: ''; position: absolute; left: -10px; width: 18px; height: 9px; background: #f4f3f7; border: 1px solid #e2dfea;
+}
+.serrilha-v::before { top: -1px; border-top: 0; border-radius: 0 0 9px 9px; }
+.serrilha-v::after { bottom: -1px; border-bottom: 0; border-radius: 9px 9px 0 0; }
+.dark .serrilha-v::before, .dark .serrilha-v::after { background: #110a22; border-color: #2f2547; }
+
+@keyframes carimbo { from { transform: scale(1.25) rotate(-2deg); opacity: 0 } to { transform: rotate(-2deg); opacity: 1 } }
+.carimbo { transform: rotate(-2deg); animation: carimbo .18s ease-out; }
 body { overscroll-behavior-y: none; }
 
 @keyframes entrar { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }

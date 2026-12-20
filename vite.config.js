@@ -6,9 +6,10 @@ import { resolve } from 'node:path'
 
 const { version } = JSON.parse(readFileSync(new URL('./package.json', import.meta.url)))
 
-// base './' funciona no GitHub Pages (subpasta) e em domínio próprio
+// servido pelo próprio servidor na Shard (raiz do domínio); a API fica em /api
 export default defineConfig({
-  base: './',
+  base: '/',
+  server: { proxy: { '/api': 'http://localhost:3000' } },
   define: { __APP_VERSION__: JSON.stringify(version) },
   plugins: [
     react(),
@@ -29,16 +30,22 @@ export default defineConfig({
         short_name: 'PCD Eventos',
         lang: 'pt-BR',
         description: 'Cadastro, conferência e relatórios de PCD em eventos',
-        theme_color: '#8338ec',
-        background_color: '#f3f4f6',
+        theme_color: '#1e0b3f',
+        background_color: '#f4f3f7',
         display: 'standalone',
-        start_url: './',
+        start_url: '/',
+        scope: '/',
         icons: [
           { src: 'icon-192.png', sizes: '192x192', type: 'image/png' },
           { src: 'icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any maskable' },
         ],
       },
-      workbox: { navigateFallback: null, runtimeCaching: [] },
+      workbox: {
+        navigateFallback: '/index.html',
+        navigateFallbackDenylist: [/^\/api\//],
+        globPatterns: ['**/*.{js,css,html,png,svg,woff2}'],
+        runtimeCaching: [],
+      },
     }),
   ],
 })
