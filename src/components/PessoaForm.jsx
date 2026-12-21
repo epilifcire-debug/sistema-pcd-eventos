@@ -121,7 +121,7 @@ export default function PessoaForm({ pessoa, onSalvo }) {
   }
 
   return (
-    <form onSubmit={salvar} className="space-y-5 pb-20 sm:pb-0">
+    <form onSubmit={salvar} className="space-y-5">
       {/* Foto */}
       <div className="flex items-center gap-4">
         {novaFoto ? (
@@ -253,7 +253,9 @@ export default function PessoaForm({ pessoa, onSalvo }) {
         <textarea className={inputCls} rows={3} value={f.observacoes || ''} onChange={set('observacoes')} />
       </Campo>
 
-      <div className="fixed inset-x-0 bottom-0 z-40 border-t border-gray-200 dark:border-gray-700 bg-white/95 dark:bg-gray-800/95 p-3 pb-[max(env(safe-area-inset-bottom),12px)] backdrop-blur sm:static sm:border-0 sm:bg-transparent sm:p-0">
+      {/* No celular a barra gruda acima do menu de baixo (59px + área segura); no modal de edição, no fim do modal */}
+      <div className={cx('sticky z-20 border-t border-gray-200 dark:border-gray-700 bg-white/95 dark:bg-gray-800/95 py-3 backdrop-blur sm:static sm:mx-0 sm:mb-0 sm:border-0 sm:bg-transparent sm:p-0',
+        onSalvo ? 'bottom-0 -mx-5 -mb-5 px-5 pb-[max(env(safe-area-inset-bottom),12px)]' : '-mx-4 px-4 bottom-[calc(59px+max(env(safe-area-inset-bottom),8px))]')}>
         <Botao className="w-full sm:w-auto" carregando={salvando}>
           <Save className="h-4 w-4" /> {editando ? 'Salvar alterações' : 'Salvar cadastro'}
         </Botao>
