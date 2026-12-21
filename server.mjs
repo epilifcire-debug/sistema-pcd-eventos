@@ -300,6 +300,20 @@ api.post('/importar', staff, r(async (req, res) => {
   res.json(n)
 }))
 
+// Chave "Avisar pelo WhatsApp" de todos que têm telefone (10+ dígitos). Só admin. GET conta, POST liga.
+const TEM_TELEFONE = "length(regexp_replace(coalesce(telefone, ''), '\\D', '', 'g')) >= 10"
+api.get('/whatsapp-todos', admin, r(async (req, res) => {
+  const x = await q1(`select count(*) filter (where ${TEM_TELEFONE} and not avisar_whatsapp)::int as a_ligar,
+    count(*) filter (where avisar_whatsapp)::int as ja_ligados, count(*) filter (where not (${TEM_TELEFONE}))::int as sem_telefone,
+    count(*)::int as total from pessoas`)
+  res.json(x)
+}))
+api.post('/whatsapp-todos', admin, r(async (req, res) => {
+  const x = await q1(`with l as (update pessoas set avisar_whatsapp = true where ${TEM_TELEFONE} and not avisar_whatsapp returning 1)
+    select count(*)::int as ligados from l`)
+  res.json(x)
+}))
+
 api.post('/resetar', admin, r(async (req, res) => {
   await transacao(async (t) => {
     await t('delete from inscricoes')

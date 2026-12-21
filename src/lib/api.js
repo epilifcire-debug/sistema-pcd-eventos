@@ -38,6 +38,8 @@ export const api = {
   historico: () => req('/historico'),
   importar: (dados) => req('/importar', { metodo: 'POST', corpo: dados }),
   resetar: () => req('/resetar', { metodo: 'POST' }),
+  whatsappTodosContar: () => req('/whatsapp-todos'),
+  whatsappTodosLigar: () => req('/whatsapp-todos', { metodo: 'POST' }),
   // usuários
   usuarios: () => req('/usuarios'),
   usuario: (corpo) => req('/usuarios', { metodo: 'POST', corpo }),

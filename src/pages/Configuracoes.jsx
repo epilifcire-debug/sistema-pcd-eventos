@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Settings, HardDrive, Link2, Unlink, FolderOpen, UploadCloud, CheckCircle2 } from 'lucide-react'
+import { Settings, HardDrive, Link2, Unlink, FolderOpen, UploadCloud, CheckCircle2, MessageCircle } from 'lucide-react'
 import { useApp } from '../lib/store'
 import { api } from '../lib/api'
 import { enviarParaDrive, linkPastaDrive } from '../lib/drive'
@@ -12,6 +12,11 @@ export default function Configuracoes() {
   const [ocupado, setOcupado] = useState(false)
   const [desconectar, setDesconectar] = useState(false)
   const [migrando, setMigrando] = useState(null)
+  const [zap, setZap] = useState(null) // contagem da chave "Avisar pelo WhatsApp"
+  const [ligarTodos, setLigarTodos] = useState(false)
+
+  const contarZap = () => api.whatsappTodosContar().then(setZap).catch(() => setZap(null))
+  useEffect(() => { contarZap() }, [])
 
   // retorno do login do Google: #Configuracoes?google=ok
   useEffect(() => {
@@ -121,6 +126,29 @@ export default function Configuracoes() {
           )}
         </Card>
       )}
+
+      <Card className="mt-4 p-5">
+        <div className="mb-1 flex items-center gap-2 font-semibold"><MessageCircle className="h-5 w-5 text-purple-600" /> Aviso pelo WhatsApp</div>
+        {zap ? (
+          <>
+            <p className="mb-3 text-sm text-gray-500">
+              {zap.ja_ligados} de {zap.total} cadastros já recebem o aviso. {zap.a_ligar > 0
+                ? <><b className="text-gray-900 dark:text-gray-100">{zap.a_ligar}</b> têm telefone e estão com a chave desligada.</>
+                : 'Todos os cadastros com telefone já estão com a chave ligada.'}
+              {zap.sem_telefone > 0 && ` ${zap.sem_telefone} não têm telefone válido e ficam de fora.`}
+            </p>
+            <Botao onClick={() => setLigarTodos(true)} disabled={zap.a_ligar === 0}><MessageCircle className="h-4 w-4" /> Ligar aviso de todos com telefone</Botao>
+          </>
+        ) : <p className="text-sm text-gray-500">Contando cadastros…</p>}
+      </Card>
+
+      <Confirmar aberto={ligarTodos} perigo={false} titulo="Ligar aviso pelo WhatsApp" textoSim={`Ligar ${zap?.a_ligar ?? ''} cadastros`}
+        texto={`A chave "Avisar pelo WhatsApp" vai ser ligada em ${zap?.a_ligar ?? 0} cadastros com telefone. Eles passam a receber pelo número da loja o aviso de cada evento marcado e, se o lembrete estiver ligado no bot, o lembrete da véspera. Dá para desligar um por um no cadastro.`}
+        onNao={() => setLigarTodos(false)}
+        onSim={async () => {
+          try { const r = await api.whatsappTodosLigar(); await recarregar(); await contarZap(); avisar(`Aviso ligado em ${r.ligados} cadastros.`) } catch (e) { avisar(e.message, 'erro') }
+          setLigarTodos(false)
+        }} />
 
       <Confirmar aberto={desconectar} titulo="Desconectar Google Drive" textoSim="Desconectar o Drive"
         texto="Os arquivos continuam no Drive, mas o sistema não vai conseguir abrir nem enviar documentos até conectar de novo."
