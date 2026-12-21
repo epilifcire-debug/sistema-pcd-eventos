@@ -17,7 +17,7 @@ legado/                       → arquivos da versão 1 (Supabase), só para con
 ```
 
 ## Aviso no WhatsApp do PCD (v2.1.0)
-No cadastro há a chave **Avisar pelo WhatsApp** (desligada por padrão; só liga com telefone preenchido). Com ela ligada, o bot da Agenda Point (repo `bot-agenda-point`, v0.3.0+) manda no WhatsApp da pessoa, pelo número da loja, cada evento marcado para ela: cadastro novo diz que o cadastro foi realizado e a solicitação feita; cadastro que já existia diz que o requerente solicitou gratuidade ao evento. O bot só lê o banco (`pessoas.avisar_whatsapp`, nome, telefone e o evento).
+No cadastro há a chave **Avisar pelo WhatsApp** (desligada por padrão; só liga com telefone preenchido). Com ela ligada, o bot da Agenda Point (repo `bot-agenda-point`, v0.3.0+) manda no WhatsApp da pessoa, pelo número da loja, cada evento marcado para ela: cadastro novo diz que o cadastro foi realizado e a solicitação feita; cadastro que já existia diz que a solicitação de gratuidade foi recebida e que o cadastro já estava feito. O bot só lê o banco (`pessoas.avisar_whatsapp`, nome, telefone e o evento).
 
 ## Publicar na Shard Cloud
 1. A Aplicação é criada a partir deste repositório; o `.shardcloud` já define Node, 512 MB, subdomínio da Shard; o domínio é sistemapcd.efcsys.com (CNAME shardweb.app na Hostinger) e o comando de início (`npm run build (`npm ci` → `npm run build` → `node server.mjs`)(`npm ci` → `npm run build` → `node server.mjs`) node server.mjs`; as ferramentas de build ficam em dependencies porque a Shard instala sem as devDependencies).
