@@ -70,6 +70,8 @@ create table if not exists pessoas (
   updated_at        timestamptz not null default now()
 );
 create index if not exists pessoas_cpf_idx on pessoas (cpf_digitos);
+-- Chave do cadastro: a pessoa quer receber no WhatsApp o aviso de cada pedido de evento (bot da Agenda)
+alter table pessoas add column if not exists avisar_whatsapp boolean not null default false;
 drop trigger if exists pessoas_upd on pessoas;
 create trigger pessoas_upd before update on pessoas for each row execute function tg_updated_at();
 
@@ -199,11 +201,12 @@ begin
 
   if p_novo then
     insert into pessoas (id, nome, cpf, telefone, email, tipo_deficiencia, cid, status,
-                         acompanhante, cpf_acompanhante, observacoes, foto_path, documentos, drive_pasta_id, created_by)
+                         acompanhante, cpf_acompanhante, observacoes, foto_path, documentos, drive_pasta_id, avisar_whatsapp, created_by)
     values (v_id, p_pessoa->>'nome', p_pessoa->>'cpf', p_pessoa->>'telefone', p_pessoa->>'email',
             p_pessoa->>'tipo_deficiencia', p_pessoa->>'cid', coalesce(p_pessoa->>'status', 'ativo'),
             p_pessoa->>'acompanhante', p_pessoa->>'cpf_acompanhante', p_pessoa->>'observacoes',
-            p_pessoa->>'foto_path', coalesce(p_pessoa->'documentos', '[]'::jsonb), p_pessoa->>'drive_pasta_id', p_autor)
+            p_pessoa->>'foto_path', coalesce(p_pessoa->'documentos', '[]'::jsonb), p_pessoa->>'drive_pasta_id',
+            coalesce((p_pessoa->>'avisar_whatsapp')::boolean, false), p_autor)
     returning * into v_pessoa;
   else
     update pessoas set
@@ -212,7 +215,8 @@ begin
       status = coalesce(p_pessoa->>'status', 'ativo'), acompanhante = p_pessoa->>'acompanhante',
       cpf_acompanhante = p_pessoa->>'cpf_acompanhante', observacoes = p_pessoa->>'observacoes',
       foto_path = p_pessoa->>'foto_path', documentos = coalesce(p_pessoa->'documentos', '[]'::jsonb),
-      drive_pasta_id = p_pessoa->>'drive_pasta_id'
+      drive_pasta_id = p_pessoa->>'drive_pasta_id',
+      avisar_whatsapp = coalesce((p_pessoa->>'avisar_whatsapp')::boolean, avisar_whatsapp)
     where id = v_id
     returning * into v_pessoa;
     if v_pessoa.id is null then raise exception 'cadastro não encontrado'; end if;

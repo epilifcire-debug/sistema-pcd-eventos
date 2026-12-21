@@ -19,6 +19,7 @@ function nomeFotoDoc() {
 const vazio = {
   nome: '', cpf: '', telefone: '', email: '', tipo_deficiencia: '', cid: '', status: 'ativo',
   acompanhante: '', cpf_acompanhante: '', observacoes: '', foto_path: null, documentos: [], drive_pasta_id: null,
+  avisar_whatsapp: false,
 }
 
 export default function PessoaForm({ pessoa, onSalvo }) {
@@ -106,6 +107,7 @@ export default function PessoaForm({ pessoa, onSalvo }) {
         tipo_deficiencia: f.tipo_deficiencia || null, cid: f.cid || null, status: f.status,
         acompanhante: f.acompanhante || null, cpf_acompanhante: f.cpf_acompanhante || null,
         observacoes: f.observacoes || null, foto_path, documentos, drive_pasta_id,
+        avisar_whatsapp: Boolean(f.avisar_whatsapp && soDigitos(f.telefone).length >= 10),
       }
       await salvarPessoa({ ...dados, id }, sel, editando)
       avisar(editando ? 'Cadastro atualizado!' : 'Cadastro salvo!')
@@ -153,6 +155,13 @@ export default function PessoaForm({ pessoa, onSalvo }) {
           erro={duplicado ? `CPF já cadastrado: ${duplicado.nome}` : f.cpf.length === 14 && !cpfValido(f.cpf) ? 'CPF inválido' : null} />
         <Campo label="Telefone" inputMode="tel" value={f.telefone || ''} onChange={(e) => setF((x) => ({ ...x, telefone: mascaraTelefone(e.target.value) }))} />
         <Campo label="E-mail" type="email" value={f.email || ''} onChange={set('email')} />
+        <label className={cx('flex min-h-[44px] items-center gap-3 rounded-md border border-gray-200 px-3 text-[15px] dark:border-gray-700 sm:col-span-2',
+          soDigitos(f.telefone).length < 10 && 'opacity-60')}>
+          <input type="checkbox" className="h-5 w-5 accent-purple-600" disabled={soDigitos(f.telefone).length < 10}
+            checked={Boolean(f.avisar_whatsapp) && soDigitos(f.telefone).length >= 10}
+            onChange={(e) => setF((x) => ({ ...x, avisar_whatsapp: e.target.checked }))} />
+          <span>Avisar pelo WhatsApp<small className="block text-xs text-gray-500">A pessoa recebe no telefone acima uma mensagem a cada evento pedido.</small></span>
+        </label>
         <Campo label="Tipo de deficiência">
           <input className={inputCls} list="tipos-def" value={f.tipo_deficiencia || ''} onChange={set('tipo_deficiencia')} />
           <datalist id="tipos-def">{TIPOS.map((t) => <option key={t} value={t} />)}</datalist>
