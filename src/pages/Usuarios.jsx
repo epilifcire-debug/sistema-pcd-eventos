@@ -9,11 +9,11 @@ const PERFIS = { admin: 'Admin', user: 'Equipe', leitor: 'Portaria' }
 
 const chamar = (body) => api.usuario(body)
 
-function FormUsuario({ usuario, onFechar, onSalvo }) {
+function FormUsuario({ usuario, onFechar, onSalvo, onSenha }) {
   const { isAdmin, avisar } = useApp()
   const novo = !usuario
   const [f, setF] = useState(() => ({
-    nome: '', usuario: '', password: '', role: 'user', acesso_conferidos: true, acesso_abada: true, ativo: true, ...(usuario || {}),
+    nome: '', usuario: '', role: isAdmin ? 'user' : 'leitor', acesso_conferidos: true, acesso_abada: true, ativo: true, ...(usuario || {}),
   }))
   const [ok, setOk] = useState(false)
 
@@ -23,10 +23,11 @@ function FormUsuario({ usuario, onFechar, onSalvo }) {
     try {
       if (novo) {
         if (!f.usuario.trim()) throw new Error('Informe o usuário')
-        await chamar({ action: 'create', ...f, email: loginParaEmail(f.usuario) })
+        const r = await chamar({ action: 'create', nome: f.nome, role: f.role, acesso_conferidos: f.acesso_conferidos, acesso_abada: f.acesso_abada, email: loginParaEmail(f.usuario) })
+        onSenha({ nome: f.nome || f.usuario, senha: r.senha_provisoria })
       }
       else await chamar({ action: 'update', id: usuario.id, nome: f.nome, role: f.role, acesso_conferidos: f.acesso_conferidos, acesso_abada: f.acesso_abada, ativo: f.ativo })
-      avisar(novo ? 'Usuário criado! Ele vai trocar a senha no primeiro acesso.' : 'Usuário atualizado')
+      if (!novo) avisar('Usuário atualizado')
       onSalvo()
       onFechar()
     } catch (err) { avisar(err.message, 'erro') } finally { setOk(false) }
@@ -40,13 +41,13 @@ function FormUsuario({ usuario, onFechar, onSalvo }) {
           <Campo label="Usuário (login)" obrigatorio value={f.usuario} autoCapitalize="none" autoCorrect="off" spellCheck={false}
             placeholder="ex.: porta1 ou joao.silva"
             onChange={(e) => setF({ ...f, usuario: e.target.value.includes('@') ? e.target.value.trim() : normalizarUsuario(e.target.value) })} />
-          <Campo label="Senha provisória" type="text" value={f.password} placeholder="Em branco = senha padrão" onChange={(e) => setF({ ...f, password: e.target.value })} />
         </>
       )}
       <Campo label="Perfil">
         <Selecao value={f.role} onChange={(e) => setF({ ...f, role: e.target.value })}>
           {isAdmin && <option value="admin">Admin</option>}
-          <option value="user">Equipe</option>
+          {(isAdmin || f.role === 'user') && <option value="user">Equipe</option>}
+          {!isAdmin && f.role === 'admin' && <option value="admin">Admin</option>}
           <option value="leitor">Portaria (só conferência)</option>
         </Selecao>
       </Campo>
@@ -73,6 +74,7 @@ export default function Usuarios() {
   const [lista, setLista] = useState([])
   const [form, setForm] = useState(null) // 'novo' | usuario
   const [senha, setSenha] = useState(null)
+  const [gerada, setGerada] = useState(null) // senha provisória nova, mostrada uma vez
   const [apagar, setApagar] = useState(null)
 
   const carregar = useCallback(async () => {
@@ -119,18 +121,30 @@ export default function Usuarios() {
       </Card>
 
       <Modal aberto={!!form} onFechar={() => setForm(null)} titulo={form === 'novo' ? 'Novo usuário' : 'Editar usuário'} largura="max-w-md">
-        {form && <FormUsuario key={form.id || 'novo'} usuario={form === 'novo' ? null : form} onFechar={() => setForm(null)} onSalvo={carregar} />}
+        {form && <FormUsuario key={form.id || 'novo'} usuario={form === 'novo' ? null : form} onFechar={() => setForm(null)} onSalvo={carregar} onSenha={setGerada} />}
       </Modal>
 
       <Modal aberto={!!senha} onFechar={() => setSenha(null)} titulo={`Redefinir senha — ${senha?.nome || nomeDeLogin(senha?.email) || ''}`} largura="max-w-md">
         <form className="space-y-4" onSubmit={async (e) => {
           e.preventDefault()
-          try { await chamar({ action: 'reset_password', id: senha.id }); avisar('Senha redefinida. No próximo acesso ele entra com a senha padrão e cria a nova.'); setSenha(null) }
+          try {
+            const r = await chamar({ action: 'reset_password', id: senha.id })
+            setGerada({ nome: senha.nome || nomeDeLogin(senha.email), senha: r.senha_provisoria })
+            setSenha(null)
+          }
           catch (err) { avisar(err.message, 'erro') }
         }}>
-          <p className="text-sm text-gray-600 dark:text-gray-300">A senha volta para a senha padrão. No próximo acesso ele entra com ela e já cadastra a senha nova.</p>
+          <p className="text-sm text-gray-600 dark:text-gray-300">O sistema cria uma senha provisória nova, que vale por 48 horas. No primeiro acesso a pessoa entra com ela e cadastra a senha dela.</p>
           <div className="flex justify-end"><Botao>Redefinir senha</Botao></div>
         </form>
+      </Modal>
+
+      <Modal aberto={!!gerada} onFechar={() => setGerada(null)} titulo={`Senha provisória — ${gerada?.nome || ''}`} largura="max-w-md">
+        <div className="space-y-4">
+          <div className="select-all rounded-lg bg-gray-100 p-4 text-center font-mono text-2xl tracking-wider dark:bg-gray-900">{gerada?.senha}</div>
+          <p className="text-sm text-gray-600 dark:text-gray-300">Entregue só para a pessoa. A senha vale por 48 horas e não aparece de novo: se perder, redefina outra vez.</p>
+          <div className="flex justify-end"><Botao onClick={() => setGerada(null)}>Já anotei</Botao></div>
+        </div>
       </Modal>
 
       <Confirmar aberto={!!apagar} titulo="Excluir usuário" textoSim="Excluir usuário"

@@ -28,6 +28,8 @@ create table if not exists profiles (
   created_at        timestamptz not null default now()
 );
 create unique index if not exists profiles_email_idx on profiles (lower(email));
+-- validade da senha provisória (v2.3.0): sem data = vencida, o admin redefine e o sistema gera uma nova
+alter table profiles add column if not exists senha_expira_em timestamptz;
 
 -- ---------------------------------------------------------------------
 -- Eventos

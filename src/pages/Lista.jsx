@@ -166,7 +166,7 @@ export default function Lista() {
         texto={`Excluir ${apagar?.nome}? A foto, os documentos e as inscrições também serão apagados.`}
         textoSim="Excluir" onNao={() => setApagar(null)}
         onSim={async () => {
-          try { await excluirPessoa(apagar); avisar('Cadastro excluído') } catch (e) { avisar(e.message, 'erro') }
+          try { const r = await excluirPessoa(apagar); avisar(r?.drive_pendente ? 'Cadastro excluído, mas os documentos no Google Drive não foram apagados. Apague a pasta da pessoa no Drive.' : 'Cadastro excluído') } catch (e) { avisar(e.message, 'erro') }
           setApagar(null)
         }} />
     </div>

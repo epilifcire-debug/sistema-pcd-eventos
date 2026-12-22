@@ -128,3 +128,22 @@ export async function apagarTudo() {
   urls.forEach((u) => URL.revokeObjectURL(u))
   urls.clear()
 }
+
+// LGPD: pacotes de eventos que já passaram (mais de 1 dia) saem do aparelho sozinhos,
+// menos os que ainda têm conferência na fila. Devolve os pacotes que ficaram.
+export async function limparPacotesVencidos(hoje) {
+  const [pacotes, fila] = await Promise.all([listarPacotes(), listarFila()])
+  const comFila = new Set(fila.map((f) => f.evento_id))
+  const limite = new Date(new Date(`${hoje}T12:00:00Z`).getTime() - 864e5).toISOString().slice(0, 10)
+  const vencido = (p) => p.evento?.data && p.evento.data < limite && !comFila.has(p.evento_id)
+  const ficam = pacotes.filter((p) => !vencido(p))
+  if (ficam.length === pacotes.length) return pacotes
+  for (const p of pacotes.filter(vencido)) await tx('pacotes', 'readwrite', (s) => s.delete(p.evento_id))
+  const fotosUsadas = new Set(ficam.flatMap((p) => p.pessoas.map((x) => x.foto_path)).filter(Boolean))
+  const todas = await tx('fotos', 'readonly', (s) => s.getAllKeys())
+  for (const k of todas.filter((k) => !fotosUsadas.has(k))) {
+    await tx('fotos', 'readwrite', (s) => s.delete(k))
+    if (urls.has(k)) { URL.revokeObjectURL(urls.get(k)); urls.delete(k) }
+  }
+  return ficam
+}

@@ -2,7 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { api, ErroApi } from './api'
 import { hojeSP } from './utils'
 import { driveStatus } from './drive'
-import { listarPacotes, baixarPacote, marcarOffline, aplicarNoPacote, salvarPacote, sincronizar, contarFila, apagarTudo } from './offline'
+import { listarPacotes, baixarPacote, marcarOffline, aplicarNoPacote, salvarPacote, sincronizar, contarFila, apagarTudo, limparPacotesVencidos } from './offline'
 
 const PERFIL = 'pcd_perfil'
 const lerPerfilSalvo = () => { try { return JSON.parse(localStorage.getItem(PERFIL)) } catch { return null } }
@@ -124,7 +124,7 @@ export function AppProvider({ children }) {
   // ---------- Offline ----------
   const atualizarPendentes = useCallback(() => contarFila().then(setPendentes).catch(() => {}), [])
   useEffect(() => {
-    listarPacotes().then(setPacotes).catch(() => {})
+    limparPacotesVencidos(hojeSP()).catch(() => listarPacotes()).then(setPacotes).catch(() => {})
     atualizarPendentes()
   }, [atualizarPendentes])
 
@@ -231,9 +231,10 @@ export function AppProvider({ children }) {
   }
 
   async function excluirPessoa(p) {
-    await api.excluirPessoa(p.id) // o servidor apaga a foto e os documentos guardados no sistema
+    const r = await api.excluirPessoa(p.id) // o servidor apaga a foto, os documentos e manda a pasta do Drive para a lixeira
     setPessoas((ps) => ps.filter((x) => x.id !== p.id))
     setInscricoes((is) => is.filter((i) => i.pessoa_id !== p.id))
+    return r
   }
 
   async function marcar(tipo, pessoaId, eventoId, valor) {

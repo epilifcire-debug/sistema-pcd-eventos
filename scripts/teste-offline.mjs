@@ -40,6 +40,11 @@ res = await off.sincronizar(async (it) => { if (it.tipo === 'conferido') throw n
 assert.equal(res.enviados, 1); assert.equal(res.recusados.length, 1); assert.equal(await off.contarFila(), 0)
 assert.ok(enviados[0].em, 'manda o horário real da marcação')
 
+// LGPD: pacote de evento passado sai do aparelho um dia depois (fila vazia aqui)
+assert.equal((await off.limparPacotesVencidos('2026-12-21')).length, 1, 'no dia seguinte ainda fica')
+assert.equal((await off.limparPacotesVencidos('2026-12-22')).length, 0, 'dois dias depois sai')
+assert.equal(await off.fotoOffline('P1/a.jpg'), null, 'a foto sai junto')
+
 await off.apagarTudo()
 assert.equal((await off.listarPacotes()).length, 0)
 console.log('offline: todos os testes passaram')

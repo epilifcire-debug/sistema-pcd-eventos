@@ -26,8 +26,10 @@ if (SEGREDO.length < 32) {
 const COOKIE = 'pcd_sessao'
 const DOMINIO_LOGIN = 'pcd.efcsys.com'
 const PRODUCAO = process.env.NODE_ENV === 'production'
-// Senha padrão de quem é criado sem senha ou tem a senha redefinida (troca no primeiro acesso)
-const SENHA_PADRAO = process.env.SENHA_PROVISORIA || '123mudar'
+// Senha provisória: aleatória a cada criação/redefinição, vale 48 h e é trocada no primeiro acesso
+const VALIDADE_PROVISORIA = 48 * 3600e3
+const LETRAS = 'abcdefghjkmnpqrstuvwxyzABCDEFGHJKMNPQRSTUVWXYZ23456789'
+const senhaProvisoria = () => Array.from({ length: 10 }, () => LETRAS[crypto.randomInt(LETRAS.length)]).join('')
 
 // ---------------------------------------------------------------- utilidades
 const normalizar = (s) => (s || '').toString().normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim()
@@ -35,7 +37,7 @@ const loginParaEmail = (login) => {
   const l = (login || '').trim().toLowerCase()
   return l.includes('@') ? l : `${normalizar(l).replace(/[^a-z0-9._-]/g, '')}@${DOMINIO_LOGIN}`
 }
-const semSenha = ({ senha_hash, sessao_ver, ...p }) => p
+const semSenha = ({ senha_hash, sessao_ver, senha_expira_em, ...p }) => p
 
 class ErroApp extends Error {
   constructor(msg, status = 400) { super(msg); this.status = status }
@@ -45,7 +47,7 @@ const erro = (msg, status) => { throw new ErroApp(msg, status) }
 // ---------------------------------------------------------------- app
 const app = express()
 app.disable('x-powered-by')
-app.set('trust proxy', true)
+app.set('trust proxy', 1) // só o proxy da Shard; um X-Forwarded-For enviado pelo visitante não conta
 app.use(cookieParser())
 app.use((req, res, next) => {
   res.setHeader('X-Content-Type-Options', 'nosniff')
@@ -89,7 +91,7 @@ const logado = (opts = {}) => r(async (req, res, next) => {
 const staff = logado({ papeis: ['admin', 'user'] })
 const admin = logado({ papeis: ['admin'] })
 
-// tentativas de login: 8 erros em 15 min por IP+login bloqueiam por 15 min
+// tentativas de login: 8 erros em 15 min por IP+login, ou 20 no mesmo login vindos de qualquer IP, bloqueiam por 15 min
 const tentativas = new Map()
 function contarErro(chave) {
   const agora = Date.now()
@@ -97,21 +99,26 @@ function contarErro(chave) {
   if (!t || agora - t.inicio > 15 * 60e3) tentativas.set(chave, { inicio: agora, n: 1 })
   else t.n++
 }
-const bloqueado = (chave) => {
+const bloqueado = (chave, limite = 8) => {
   const t = tentativas.get(chave)
-  return t && Date.now() - t.inicio < 15 * 60e3 && t.n >= 8
+  return t && Date.now() - t.inicio < 15 * 60e3 && t.n >= limite
 }
+// limpa contagens velhas para o mapa não crescer sem fim
+setInterval(() => { const agora = Date.now(); for (const [k, t] of tentativas) if (agora - t.inicio > 15 * 60e3) tentativas.delete(k) }, 15 * 60e3).unref()
 
 api.post('/login', r(async (req, res) => {
   const { login, senha } = req.body || {}
   if (!login || !senha) erro('Informe usuário e senha')
   const email = loginParaEmail(login)
   const chave = `${req.ip}|${email}`
-  if (bloqueado(chave)) erro('Muitas tentativas. Espere 15 minutos e tente de novo.', 429)
+  if (bloqueado(chave) || bloqueado(email, 20)) erro('Muitas tentativas. Espere 15 minutos e tente de novo.', 429)
   const p = await q1('select * from profiles where lower(email) = $1', [email])
   const ok = p?.senha_hash && (await bcrypt.compare(String(senha), p.senha_hash))
-  if (!ok) { contarErro(chave); erro('Usuário ou senha incorretos', 401) }
+  if (!ok) { contarErro(chave); contarErro(email); erro('Usuário ou senha incorretos', 401) }
   if (!p.ativo) erro('Sua conta está desativada. Fale com um administrador.', 403)
+  if (p.trocar_senha && (!p.senha_expira_em || new Date(p.senha_expira_em) < new Date())) {
+    erro('Sua senha provisória venceu. Peça uma nova ao administrador.', 403)
+  }
   tentativas.delete(chave)
   emitirSessao(res, p)
   res.json(semSenha(p))
@@ -128,7 +135,7 @@ api.post('/senha', logado({ livre: true }), r(async (req, res) => {
   const nova = String(req.body?.senha || '')
   if (nova.length < 6) erro('A senha precisa ter pelo menos 6 caracteres')
   const hash = await bcrypt.hash(nova, 10)
-  const p = await q1('update profiles set senha_hash = $2, trocar_senha = false, sessao_ver = sessao_ver + 1 where id = $1 returning *', [req.eu.id, hash])
+  const p = await q1('update profiles set senha_hash = $2, trocar_senha = false, senha_expira_em = null, sessao_ver = sessao_ver + 1 where id = $1 returning *', [req.eu.id, hash])
   emitirSessao(res, p) // sessões em outros aparelhos caem; esta continua
   res.json(semSenha(p))
 }))
@@ -197,14 +204,29 @@ api.patch('/pessoas/:id', staff, r(async (req, res) => {
 }))
 
 api.delete('/pessoas/:id', staff, r(async (req, res) => {
-  await transacao(async (t) => {
-    const [p] = await t('delete from pessoas where id = $1 returning foto_path, documentos', [req.params.id])
+  const p = await transacao(async (t) => {
+    const [p] = await t('delete from pessoas where id = $1 returning foto_path, documentos, drive_pasta_id', [req.params.id])
     if (!p) erro('cadastro não encontrado', 404)
     const docs = (p.documentos || []).map((d) => d.path).filter(Boolean)
     if (p.foto_path) await t('delete from arquivos where bucket = $1 and path = $2', ['fotos', p.foto_path])
     if (docs.length) await t('delete from arquivos where bucket = $1 and path = any($2)', ['documentos', docs])
+    return p
   })
-  res.json({ ok: true })
+  // documentos no Google Drive: a pasta da pessoa (ou cada arquivo) vai para a lixeira do Drive
+  const doDrive = (p.documentos || []).map((d) => d.drive_id).filter(Boolean)
+  let drivePendente = false
+  if (p.drive_pasta_id || doDrive.length) {
+    try {
+      const cfg = await configDrive()
+      const token = await drive.tokenDeAcesso(cfg.refresh_token)
+      if (p.drive_pasta_id) await drive.lixeira(token, p.drive_pasta_id)
+      else for (const id of doDrive) await drive.lixeira(token, id)
+    } catch (e) {
+      drivePendente = true
+      console.error('Drive (excluir cadastro):', e.message)
+    }
+  }
+  res.json({ ok: true, drive_pendente: drivePendente })
 }))
 
 api.post('/marcar', logado(), r(async (req, res) => {
@@ -255,7 +277,7 @@ api.get('/historico', staff, r(async (req, res) => {
 }))
 
 // restaurar backup JSON (tela Impressão) — atualiza o que já existe
-api.post('/importar', staff, r(async (req, res) => {
+api.post('/importar', admin, r(async (req, res) => {
   const d = req.body || {}
   const n = await transacao(async (t) => {
     const cont = { eventos: 0, pessoas: 0, inscricoes: 0, historico: 0 }
@@ -389,22 +411,21 @@ api.post('/usuarios', staff, r(async (req, res) => {
     const email = loginParaEmail(b.email || b.usuario)
     const role = b.role || 'user'
     if (!email || email.startsWith('@')) erro('Informe o usuário')
-    if (!b.password) b.password = SENHA_PADRAO
-    if (String(b.password).length < 6) erro('senha provisória com no mínimo 6 caracteres')
     if (!PAPEIS.includes(role)) erro('perfil inválido')
-    if (role === 'admin' && me.role !== 'admin') erro('somente admin cria administradores', 403)
+    if (me.role !== 'admin' && role !== 'leitor') erro('somente admin cria contas da equipe', 403)
     if (await q1('select 1 from profiles where lower(email) = $1', [email])) erro('Já existe um usuário com esse login')
-    const hash = await bcrypt.hash(String(b.password), 10)
-    const p = await q1(`insert into profiles (email, nome, role, acesso_conferidos, acesso_abada, trocar_senha, senha_hash)
-                        values ($1,$2,$3,$4,$5,true,$6) returning id`,
-    [email, b.nome || '', role, b.acesso_conferidos !== false, b.acesso_abada !== false, hash])
-    return res.json({ ok: true, id: p.id })
+    const senha = senhaProvisoria()
+    const hash = await bcrypt.hash(senha, 10)
+    const p = await q1(`insert into profiles (email, nome, role, acesso_conferidos, acesso_abada, trocar_senha, senha_hash, senha_expira_em)
+                        values ($1,$2,$3,$4,$5,true,$6,$7) returning id`,
+    [email, b.nome || '', role, b.acesso_conferidos !== false, b.acesso_abada !== false, hash, new Date(Date.now() + VALIDADE_PROVISORIA)])
+    return res.json({ ok: true, id: p.id, senha_provisoria: senha }) // mostrada uma vez a quem criou
   }
 
   if (b.action === 'update') {
     await podeMexer(b.id)
     if (b.role && !PAPEIS.includes(b.role)) erro('perfil inválido')
-    if (b.role === 'admin' && me.role !== 'admin') erro('somente admin promove a administrador', 403)
+    if (b.role && me.role !== 'admin' && b.id !== me.id && b.role !== 'leitor') erro('somente admin muda o perfil para equipe ou admin', 403)
     if (b.id === me.id && ((b.role && b.role !== me.role) || b.ativo === false)) erro('você não pode rebaixar ou desativar a própria conta')
     const sets = []
     const vals = [b.id]
@@ -418,11 +439,11 @@ api.post('/usuarios', staff, r(async (req, res) => {
 
   if (b.action === 'reset_password') {
     await podeMexer(b.id)
-    if (!b.password) b.password = SENHA_PADRAO
-    if (String(b.password).length < 6) erro('senha mínima de 6 caracteres')
-    const hash = await bcrypt.hash(String(b.password), 10)
-    await q('update profiles set senha_hash = $2, trocar_senha = true, sessao_ver = sessao_ver + 1 where id = $1', [b.id, hash])
-    return res.json({ ok: true })
+    const senha = senhaProvisoria()
+    const hash = await bcrypt.hash(senha, 10)
+    await q('update profiles set senha_hash = $2, trocar_senha = true, senha_expira_em = $3, sessao_ver = sessao_ver + 1 where id = $1',
+      [b.id, hash, new Date(Date.now() + VALIDADE_PROVISORIA)])
+    return res.json({ ok: true, senha_provisoria: senha }) // mostrada uma vez a quem redefiniu
   }
 
   if (b.action === 'delete') {

@@ -50,4 +50,11 @@ npm run dev                                       # Vite com proxy /api → loca
 - **Equipe**: cadastros, eventos, conferência e relatórios.
 - **Portaria** (leitor): só a conferência, com dados mínimos da pessoa; troca a senha provisória no primeiro acesso.
 
+## Segurança e LGPD (v2.3.0)
+- **Senha provisória:** cada conta nova ou senha redefinida recebe uma senha aleatória, mostrada uma vez a quem criou ou redefiniu. Ela vale 48 horas; depois disso o login recusa e é preciso redefinir de novo. Contas que ainda estavam com a senha antiga de redefinição ficam bloqueadas até o admin redefinir.
+- **Tentativas de login:** 8 erros em 15 minutos por aparelho, ou 20 no mesmo login vindos de qualquer lugar, bloqueiam por 15 minutos. O servidor só confia no endereço informado pelo proxy da Shard.
+- **Equipe x Admin:** só admin restaura backup, cria contas da equipe e muda o perfil de alguém para Equipe ou Admin. A Equipe cria e cuida só das contas da portaria.
+- **Excluir cadastro:** apaga foto e documentos do sistema e manda a pasta da pessoa no Google Drive para a lixeira.
+- **Celulares da portaria:** a lista offline de um evento sai do aparelho sozinha dois dias depois da data do evento (se não houver conferência esperando envio), e tudo sai ao sair da conta.
+
 by: efcsys · https://www.efcsys.com
