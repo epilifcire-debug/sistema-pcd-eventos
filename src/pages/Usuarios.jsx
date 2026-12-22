@@ -13,7 +13,7 @@ function FormUsuario({ usuario, onFechar, onSalvo, onSenha }) {
   const { isAdmin, avisar } = useApp()
   const novo = !usuario
   const [f, setF] = useState(() => ({
-    nome: '', usuario: '', email_contato: '', whatsapp: '', role: isAdmin ? 'user' : 'leitor', acesso_conferidos: true, acesso_abada: true, ativo: true, ...(usuario || {}), whatsapp: mascaraTelefone(usuario?.whatsapp || ''),
+    nome: '', usuario: '', email_contato: '', role: isAdmin ? 'user' : 'leitor', acesso_conferidos: true, acesso_abada: true, ativo: true, ...(usuario || {}), whatsapp: mascaraTelefone(usuario?.whatsapp || ''),
   }))
   const [ok, setOk] = useState(false)
 
