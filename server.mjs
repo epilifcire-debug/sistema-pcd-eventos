@@ -28,8 +28,8 @@ const DOMINIO_LOGIN = 'pcd.efcsys.com'
 const PRODUCAO = process.env.NODE_ENV === 'production'
 // Senha provisória: aleatória a cada criação/redefinição, vale 48 h e é trocada no primeiro acesso
 const VALIDADE_PROVISORIA = 48 * 3600e3
-const LETRAS = 'abcdefghjkmnpqrstuvwxyzABCDEFGHJKMNPQRSTUVWXYZ23456789'
-const senhaProvisoria = () => Array.from({ length: 10 }, () => LETRAS[crypto.randomInt(LETRAS.length)]).join('')
+// Pedido do Eric: senha provisória só com 6 números aleatórios, igual ao código do WhatsApp
+const senhaProvisoria = () => String(crypto.randomInt(0, 1e6)).padStart(6, '0')
 
 // ---------------------------------------------------------------- utilidades
 const normalizar = (s) => (s || '').toString().normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim()
