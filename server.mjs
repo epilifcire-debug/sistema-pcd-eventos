@@ -190,6 +190,36 @@ async function mandarCodigo(telefone, codigo) {
   if (!r.ok) throw new Error(`bot respondeu ${r.status}`)
 }
 
+// Gera o código (só o último vale), grava o HMAC e manda pelo bot. Lança erro se o bot não aceitar.
+async function enviarCodigoSenha(id, whatsapp) {
+  const codigo = String(crypto.randomInt(0, 1e6)).padStart(6, '0')
+  await transacao(async (t) => {
+    await t('update codigos_senha set usado = true where profile_id = $1 and not usado', [id])
+    await t('insert into codigos_senha (profile_id, codigo_hash, expira_em) values ($1, $2, $3)',
+      [id, hashCodigo(id, codigo), new Date(Date.now() + VALIDADE_CODIGO)])
+  })
+  await mandarCodigo(whatsapp, codigo)
+}
+// motivo legível para o admin quando o WhatsApp não sai (nada de token na mensagem)
+const motivoFalhaZap = (e) => (/configurad/.test(e.message) ? 'o envio pelo WhatsApp não está configurado no servidor'
+  : /503/.test(e.message) ? 'o WhatsApp da loja está desconectado no bot'
+  : /401/.test(e.message) ? 'o token entre o Sistema PCD e o bot não confere'
+  : /429/.test(e.message) ? 'limite de códigos por hora do bot atingido'
+  : 'o bot não respondeu')
+
+// Conta nova ou senha redefinida: com WhatsApp, o código vai sozinho e a senha provisória fica secreta
+// (ninguém vê). Sem WhatsApp, ou se o envio falhar, a senha provisória aparece uma vez para quem fez.
+async function codigoOuProvisoria(id, whatsapp, senha) {
+  if (!whatsapp) return { senha_provisoria: senha }
+  try {
+    await enviarCodigoSenha(id, whatsapp)
+    return { codigo_enviado: true, whatsapp }
+  } catch (e) {
+    console.error('Código pelo WhatsApp (admin):', e.message)
+    return { senha_provisoria: senha, falha_whatsapp: motivoFalhaZap(e) }
+  }
+}
+
 api.post('/codigo/pedir', r(async (req, res) => {
   const email = loginParaEmail(req.body?.login)
   if (!req.body?.login || email.startsWith('@')) erro('Informe o usuário')
@@ -200,13 +230,7 @@ api.post('/codigo/pedir', r(async (req, res) => {
   contarCodigo(kLogin); contarCodigo(kIp)
   const p = await perfilPorLogin(req.body.login, 'id, ativo, whatsapp')
   if (p?.ativo && p.whatsapp) {
-    const codigo = String(crypto.randomInt(0, 1e6)).padStart(6, '0')
-    await transacao(async (t) => {
-      await t('update codigos_senha set usado = true where profile_id = $1 and not usado', [p.id]) // só o último vale
-      await t('insert into codigos_senha (profile_id, codigo_hash, expira_em) values ($1, $2, $3)',
-        [p.id, hashCodigo(p.id, codigo), new Date(Date.now() + VALIDADE_CODIGO)])
-    })
-    try { await mandarCodigo(p.whatsapp, codigo) } catch (e) { console.error('Código pelo WhatsApp:', e.message) }
+    try { await enviarCodigoSenha(p.id, p.whatsapp) } catch (e) { console.error('Código pelo WhatsApp:', e.message) }
   }
   res.json({ ok: true, aviso: AVISO_CODIGO }) // mesma resposta exista ou não a conta
 }))
@@ -526,7 +550,7 @@ api.post('/usuarios', staff, r(async (req, res) => {
     const p = await q1(`insert into profiles (email, nome, role, acesso_conferidos, acesso_abada, trocar_senha, senha_hash, senha_expira_em, whatsapp, email_contato)
                         values ($1,$2,$3,$4,$5,true,$6,$7,$8,$9) returning id`,
     [email, b.nome || '', role, b.acesso_conferidos !== false, b.acesso_abada !== false, hash, new Date(Date.now() + VALIDADE_PROVISORIA), whatsappOk(b.whatsapp), emailContato])
-    return res.json({ ok: true, id: p.id, senha_provisoria: senha }) // mostrada uma vez a quem criou
+    return res.json({ ok: true, id: p.id, ...(await codigoOuProvisoria(p.id, whatsappOk(b.whatsapp), senha)) })
   }
 
   if (b.action === 'update') {
@@ -550,9 +574,9 @@ api.post('/usuarios', staff, r(async (req, res) => {
     await podeMexer(b.id)
     const senha = senhaProvisoria()
     const hash = await bcrypt.hash(senha, 10)
-    await q('update profiles set senha_hash = $2, trocar_senha = true, senha_expira_em = $3, sessao_ver = sessao_ver + 1 where id = $1',
-      [b.id, hash, new Date(Date.now() + VALIDADE_PROVISORIA)])
-    return res.json({ ok: true, senha_provisoria: senha }) // mostrada uma vez a quem redefiniu
+    const x = await q1(`update profiles set senha_hash = $2, trocar_senha = true, senha_expira_em = $3, sessao_ver = sessao_ver + 1
+                        where id = $1 returning whatsapp`, [b.id, hash, new Date(Date.now() + VALIDADE_PROVISORIA)])
+    return res.json({ ok: true, ...(await codigoOuProvisoria(b.id, x?.whatsapp, senha)) })
   }
 
   if (b.action === 'delete') {

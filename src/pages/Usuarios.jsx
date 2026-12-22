@@ -24,7 +24,7 @@ function FormUsuario({ usuario, onFechar, onSalvo, onSenha }) {
       if (novo) {
         if (!f.usuario.trim()) throw new Error('Informe o usuário')
         const r = await chamar({ action: 'create', nome: f.nome, usuario: f.usuario, email_contato: f.email_contato, whatsapp: f.whatsapp, role: f.role, acesso_conferidos: f.acesso_conferidos, acesso_abada: f.acesso_abada })
-        onSenha({ nome: f.nome || f.usuario, senha: r.senha_provisoria })
+        onSenha({ nome: f.nome || f.usuario, login: normalizarUsuario(f.usuario), ...r })
       }
       else await chamar({ action: 'update', id: usuario.id, nome: f.nome, whatsapp: f.whatsapp || '', email_contato: f.email_contato || '', role: f.role, acesso_conferidos: f.acesso_conferidos, acesso_abada: f.acesso_abada, ativo: f.ativo })
       if (!novo) avisar('Usuário atualizado')
@@ -133,22 +133,39 @@ export default function Usuarios() {
           e.preventDefault()
           try {
             const r = await chamar({ action: 'reset_password', id: senha.id })
-            setGerada({ nome: senha.nome || nomeDeLogin(senha.email), senha: r.senha_provisoria })
+            setGerada({ nome: senha.nome || nomeDeLogin(senha.email), login: nomeDeLogin(senha.email), ...r })
             setSenha(null)
           }
           catch (err) { avisar(err.message, 'erro') }
         }}>
-          <p className="text-sm text-gray-600 dark:text-gray-300">O sistema cria uma senha provisória nova, que vale por 48 horas. No primeiro acesso a pessoa entra com ela e cadastra a senha dela.</p>
+          <p className="text-sm text-gray-600 dark:text-gray-300">A senha atual para de valer. Com WhatsApp cadastrado, o código para criar a senha nova vai sozinho para a pessoa. Sem WhatsApp, aparece uma senha provisória (vale 48 horas) para você entregar.</p>
           <div className="flex justify-end"><Botao>Redefinir senha</Botao></div>
         </form>
       </Modal>
 
-      <Modal aberto={!!gerada} onFechar={() => setGerada(null)} titulo={`Senha provisória — ${gerada?.nome || ''}`} largura="max-w-md">
-        <div className="space-y-4">
-          <div className="select-all rounded-lg bg-gray-100 p-4 text-center font-mono text-2xl tracking-wider dark:bg-gray-900">{gerada?.senha}</div>
-          <p className="text-sm text-gray-600 dark:text-gray-300">Entregue só para a pessoa. A senha vale por 48 horas e não aparece de novo: se perder, redefina outra vez.</p>
-          <div className="flex justify-end"><Botao onClick={() => setGerada(null)}>Já anotei</Botao></div>
-        </div>
+      <Modal aberto={!!gerada} onFechar={() => setGerada(null)}
+        titulo={gerada?.codigo_enviado ? `Código enviado — ${gerada?.nome || ''}` : `Senha provisória — ${gerada?.nome || ''}`} largura="max-w-md">
+        {gerada?.codigo_enviado ? (
+          <div className="space-y-4">
+            <p className="text-sm text-gray-600 dark:text-gray-300">
+              O código foi para o WhatsApp <b className="text-gray-900 dark:text-gray-100">{mascaraTelefone(gerada.whatsapp)}</b>, pelo número da loja.
+              A pessoa abre o Sistema PCD, toca em <b>Criar ou recuperar senha</b>, digita o usuário <b>{gerada.login}</b>, toca em <b>Já recebi o código</b> e digita os 6 números.
+            </p>
+            <p className="text-sm text-gray-600 dark:text-gray-300">O código vale 10 minutos. Se vencer, ela mesma pede outro na mesma tela.</p>
+            <div className="flex justify-end"><Botao onClick={() => setGerada(null)}>Ok</Botao></div>
+          </div>
+        ) : (
+          <div className="space-y-4">
+            {gerada?.falha_whatsapp && (
+              <p className="rounded-lg bg-yellow-50 p-3 text-sm text-yellow-800 dark:bg-yellow-900/30 dark:text-yellow-200">
+                O código não foi pelo WhatsApp porque {gerada.falha_whatsapp}. Entregue esta senha provisória.
+              </p>
+            )}
+            <div className="select-all rounded-lg bg-gray-100 p-4 text-center font-mono text-2xl tracking-wider dark:bg-gray-900">{gerada?.senha_provisoria}</div>
+            <p className="text-sm text-gray-600 dark:text-gray-300">Entregue só para a pessoa. A senha vale por 48 horas e não aparece de novo: se perder, redefina outra vez.</p>
+            <div className="flex justify-end"><Botao onClick={() => setGerada(null)}>Já anotei</Botao></div>
+          </div>
+        )}
       </Modal>
 
       <Confirmar aberto={!!apagar} titulo="Excluir usuário" textoSim="Excluir usuário"

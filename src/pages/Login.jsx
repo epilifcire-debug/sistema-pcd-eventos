@@ -145,6 +145,16 @@ export default function Login() {
                 Não chegou? Enviar outro código
               </button>
             )}
+            {!enviado && (
+              <button type="button" className="min-h-[44px] w-full text-sm text-purple-600 hover:underline dark:text-purple-300"
+                onClick={() => {
+                  // o administrador já mandou o código: vai direto para as caixas, sem gerar outro
+                  if (!login.trim()) return avisar('Informe o usuário', 'erro')
+                  setEnviado(true); setCodigo(''); setEstadoOtp('digitando'); setLiberado(false)
+                }}>
+                Já recebi o código
+              </button>
+            )}
             <button type="button" onClick={(e) => trocar('entrar', e)} className="min-h-[44px] w-full text-sm text-gray-500 hover:underline dark:text-gray-400">
               Voltar para o login
             </button>
