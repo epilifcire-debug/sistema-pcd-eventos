@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react'
 import { Printer, DownloadCloud, UploadCloud, AlertOctagon } from 'lucide-react'
 import { useApp, contaNoEvento } from '../lib/store'
 import { api } from '../lib/api'
-import { dataBR, dataHora, baixarArquivo, carimbo, cx } from '../lib/utils'
+import { dataBR, dataHora, baixarArquivo, carimbo, cx, mascaraTelefone } from '../lib/utils'
 import { Botao, Card, Confirmar, Foto, Selecao, Titulo } from '../components/ui'
 
 const COLUNAS = [
@@ -98,7 +98,7 @@ export default function Impressao() {
                 {on('foto') && <td className="py-1 pr-2"><Foto path={p.foto_path} className="h-10 w-10" /></td>}
                 <td className="pr-2 font-medium">{p.nome}</td>
                 {on('cpf') && <td className="whitespace-nowrap pr-2">{p.cpf}</td>}
-                {on('telefone') && <td className="whitespace-nowrap pr-2">{p.telefone}</td>}
+                {on('telefone') && <td className="whitespace-nowrap pr-2">{mascaraTelefone(p.telefone)}</td>}
                 {on('tipo_deficiencia') && <td className="pr-2">{p.tipo_deficiencia}</td>}
                 {on('cid') && <td className="pr-2">{p.cid}</td>}
                 {on('acompanhante') && <td className="pr-2">{p.acompanhante}</td>}

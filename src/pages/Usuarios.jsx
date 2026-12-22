@@ -3,7 +3,7 @@ import { UserCog, Plus, KeyRound, Pencil, Trash2 } from 'lucide-react'
 import { useApp } from '../lib/store'
 import { api } from '../lib/api'
 import { Badge, Botao, Card, Campo, Confirmar, Modal, Selecao, Titulo, Vazio } from '../components/ui'
-import { nomeDeLogin, normalizarUsuario } from '../lib/utils'
+import { nomeDeLogin, normalizarUsuario, mascaraTelefone } from '../lib/utils'
 
 const PERFIS = { admin: 'Admin', user: 'Equipe', leitor: 'Portaria' }
 
@@ -13,7 +13,7 @@ function FormUsuario({ usuario, onFechar, onSalvo, onSenha }) {
   const { isAdmin, avisar } = useApp()
   const novo = !usuario
   const [f, setF] = useState(() => ({
-    nome: '', usuario: '', email_contato: '', whatsapp: '', role: isAdmin ? 'user' : 'leitor', acesso_conferidos: true, acesso_abada: true, ativo: true, ...(usuario || {}),
+    nome: '', usuario: '', email_contato: '', whatsapp: '', role: isAdmin ? 'user' : 'leitor', acesso_conferidos: true, acesso_abada: true, ativo: true, ...(usuario || {}), whatsapp: mascaraTelefone(usuario?.whatsapp || ''),
   }))
   const [ok, setOk] = useState(false)
 
@@ -46,7 +46,7 @@ function FormUsuario({ usuario, onFechar, onSalvo, onSenha }) {
       <Campo label="E-mail (opcional, também serve para entrar)" type="email" value={f.email_contato || ''} autoCapitalize="none"
         placeholder="ex.: joao@gmail.com" onChange={(e) => setF({ ...f, email_contato: e.target.value.trim() })} />
       <Campo label="WhatsApp (recebe o código para criar a senha)" type="tel" inputMode="tel" value={f.whatsapp || ''}
-        placeholder="DDD + número, ex.: 79 99999-9999" onChange={(e) => setF({ ...f, whatsapp: e.target.value })} />
+        placeholder="(79)99999-9999" onChange={(e) => setF({ ...f, whatsapp: mascaraTelefone(e.target.value) })} />
       <Campo label="Perfil">
         <Selecao value={f.role} onChange={(e) => setF({ ...f, role: e.target.value })}>
           {isAdmin && <option value="admin">Admin</option>}

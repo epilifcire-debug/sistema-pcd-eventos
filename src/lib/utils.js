@@ -11,10 +11,13 @@ export function mascaraCPF(v) {
     .replace(/(\d{3})(\d{1,2})$/, '$1-$2')
 }
 
+// Padrão do Eric: (00)00000-0000, sem espaço. Número salvo com 55 na frente perde o 55 só na tela.
 export function mascaraTelefone(v) {
-  const d = soDigitos(v).slice(0, 11)
-  if (d.length <= 10) return d.replace(/(\d{2})(\d)/, '($1) $2').replace(/(\d{4})(\d)/, '$1-$2')
-  return d.replace(/(\d{2})(\d)/, '($1) $2').replace(/(\d{5})(\d)/, '$1-$2')
+  let d = soDigitos(v)
+  if (d.length > 11 && d.startsWith('55')) d = d.slice(2)
+  d = d.slice(0, 11)
+  if (d.length <= 10) return d.replace(/(\d{2})(\d)/, '($1)$2').replace(/(\d{4})(\d)/, '$1-$2')
+  return d.replace(/(\d{2})(\d)/, '($1)$2').replace(/(\d{5})(\d)/, '$1-$2')
 }
 
 export function cpfValido(v) {

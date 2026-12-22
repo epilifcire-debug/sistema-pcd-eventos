@@ -25,7 +25,7 @@ const vazio = {
 export default function PessoaForm({ pessoa, onSalvo }) {
   const { eventos, eventosDisponiveis, eventosAtivosDaPessoa, pessoas, salvarPessoa, avisar, drive, isAdmin } = useApp()
   const editando = Boolean(pessoa?.id)
-  const [f, setF] = useState(() => ({ ...vazio, ...(pessoa || {}) }))
+  const [f, setF] = useState(() => ({ ...vazio, ...(pessoa || {}), telefone: mascaraTelefone(pessoa?.telefone || '') }))
   const [sel, setSel] = useState(() => (pessoa?.id ? eventosAtivosDaPessoa(pessoa.id) : []))
   const [novaFoto, setNovaFoto] = useState(null) // { file, preview }
   const [novosDocs, setNovosDocs] = useState([])

@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react'
 import { Users, Search, Pencil, Trash2, Eye, FileText, Phone, FolderOpen, HardDrive } from 'lucide-react'
 import { useApp } from '../lib/store'
 import { abrirDocumento, linkPastaDrive } from '../lib/drive'
-import { normalizar, soDigitos, dataHora } from '../lib/utils'
+import { normalizar, soDigitos, dataHora, mascaraTelefone } from '../lib/utils'
 import { Badge, Botao, Card, Confirmar, Foto, Modal, Selecao, Titulo, Vazio, inputCls } from '../components/ui'
 import PessoaForm from '../components/PessoaForm'
 
@@ -113,7 +113,7 @@ export default function Lista() {
               <div>
                 <div className="text-lg font-semibold">{ver.nome}</div>
                 <div className="text-gray-500">{ver.cpf}</div>
-                {ver.telefone && <a href={`tel:${soDigitos(ver.telefone)}`} className="flex items-center gap-1 text-purple-600"><Phone className="h-3 w-3" />{ver.telefone}</a>}
+                {ver.telefone && <a href={`tel:${soDigitos(ver.telefone)}`} className="flex items-center gap-1 text-purple-600"><Phone className="h-3 w-3" />{mascaraTelefone(ver.telefone)}</a>}
               </div>
             </div>
             <dl className="grid grid-cols-2 gap-3">
