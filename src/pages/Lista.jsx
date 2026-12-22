@@ -6,6 +6,18 @@ import { normalizar, soDigitos, dataHora } from '../lib/utils'
 import { Badge, Botao, Card, Confirmar, Foto, Modal, Selecao, Titulo, Vazio, inputCls } from '../components/ui'
 import PessoaForm from '../components/PessoaForm'
 
+// Bolinha do WhatsApp: verde = chave ligada; amarela = tem telefone, chave desligada; vermelha = sem telefone.
+const ZAP = {
+  verde: ['bg-green-500', 'Recebe aviso no WhatsApp'],
+  amarela: ['bg-yellow-400', 'Tem telefone, mas a chave do WhatsApp está desligada'],
+  vermelha: ['bg-red-500', 'Sem telefone cadastrado'],
+}
+const corZap = (p) => (soDigitos(p.telefone).length < 10 ? 'vermelha' : p.avisar_whatsapp ? 'verde' : 'amarela')
+function BolinhaZap({ p }) {
+  const [cls, txt] = ZAP[corZap(p)]
+  return <span title={txt} className={`inline-block h-2.5 w-2.5 shrink-0 rounded-full ${cls}`}><span className="sr-only">{txt}</span></span>
+}
+
 export default function Lista() {
   const { pessoas, eventos, eventoPorId, eventosAtivosDaPessoa, inscPorPessoa, excluirPessoa, avisar, isAdmin } = useApp()
   const [busca, setBusca] = useState('')
@@ -53,6 +65,12 @@ export default function Lista() {
         </Selecao>
       </Card>
 
+      <div className="mb-2 flex flex-wrap gap-x-4 gap-y-1 px-1 text-xs text-gray-500">
+        {Object.entries(ZAP).map(([k, [cls, txt]]) => (
+          <span key={k} className="flex items-center gap-1.5"><span className={`inline-block h-2.5 w-2.5 rounded-full ${cls}`} />{txt}</span>
+        ))}
+      </div>
+
       <Card className="divide-y divide-gray-100 dark:divide-gray-700">
         {filtradas.length === 0 && <Vazio>Nenhum cadastro encontrado.</Vazio>}
         {filtradas.slice(0, limite).map((p) => (
@@ -60,6 +78,7 @@ export default function Lista() {
             <Foto path={p.foto_path} nome={p.nome} onClick={p.foto_path ? () => setFotoGrande(p) : undefined} />
             <div className="min-w-0 flex-1">
               <div className="flex flex-wrap items-center gap-2">
+                <BolinhaZap p={p} />
                 <span className="truncate font-medium">{p.nome}</span>
                 {p.status === 'inativo' && <Badge cor="cinza">Inativo</Badge>}
               </div>
