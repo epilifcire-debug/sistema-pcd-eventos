@@ -9,7 +9,7 @@ import { Badge, Botao, Card, Campo, Confirmar, Foto, Modal, Titulo, Vazio, input
 
 function EventoForm({ evento, onFechar }) {
   const { salvarEvento, avisar } = useApp()
-  const [f, setF] = useState(() => ({ nome: '', data: '', local: '', descricao: '', ativo: true, imagem_url: '', ...(evento || {}) }))
+  const [f, setF] = useState(() => ({ nome: '', data: '', hora: '', local: '', descricao: '', ativo: true, imagem_url: '', ...(evento || {}) }))
   const [img, setImg] = useState(null)
   const [ok, setOk] = useState(false)
 
@@ -27,7 +27,7 @@ function EventoForm({ evento, onFechar }) {
       }
       await salvarEvento({
         ...(evento?.id ? { id: evento.id } : {}),
-        nome: f.nome.trim(), data: f.data || null, local: f.local || null, descricao: f.descricao || null, ativo: f.ativo, imagem_url,
+        nome: f.nome.trim(), data: f.data || null, hora: f.hora || null, local: f.local || null, descricao: f.descricao || null, ativo: f.ativo, imagem_url,
       })
       avisar('Evento salvo!')
       onFechar()
@@ -41,8 +41,9 @@ function EventoForm({ evento, onFechar }) {
   return (
     <form onSubmit={salvar} className="space-y-4">
       <Campo label="Nome" obrigatorio value={f.nome} onChange={(e) => setF({ ...f, nome: e.target.value })} />
-      <div className="grid gap-4 sm:grid-cols-2">
+      <div className="grid gap-4 sm:grid-cols-3">
         <Campo label="Data" type="date" value={f.data || ''} onChange={(e) => setF({ ...f, data: e.target.value })} />
+        <Campo label="Horário" type="time" value={f.hora || ''} onChange={(e) => setF({ ...f, hora: e.target.value })} />
         <Campo label="Local" value={f.local || ''} onChange={(e) => setF({ ...f, local: e.target.value })} />
       </div>
       <Campo label="Descrição">

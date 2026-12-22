@@ -225,10 +225,11 @@ api.post('/marcar', logado(), r(async (req, res) => {
   res.json(linha)
 }))
 
-const CAMPOS_EVENTO = ['nome', 'data', 'local', 'descricao', 'ativo', 'imagem_url']
+const CAMPOS_EVENTO = ['nome', 'data', 'hora', 'local', 'descricao', 'ativo', 'imagem_url']
 api.post('/eventos', staff, r(async (req, res) => {
   const d = req.body || {}
   if (!d.nome?.trim()) erro('Informe o nome do evento')
+  if (d.hora && !/^([01]\d|2[0-3]):[0-5]\d$/.test(d.hora)) erro('Horário inválido (use HH:MM)')
   const campos = CAMPOS_EVENTO.filter((k) => k in d)
   const vals = campos.map((k) => (d[k] === '' ? null : d[k]))
   let ev

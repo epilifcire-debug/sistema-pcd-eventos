@@ -43,6 +43,8 @@ create table if not exists eventos (
   created_at  timestamptz not null default now(),
   updated_at  timestamptz not null default now()
 );
+-- Horário do evento ("HH:MM"), usado no lembrete do bot da Agenda
+alter table eventos add column if not exists hora text;
 drop trigger if exists eventos_upd on eventos;
 create trigger eventos_upd before update on eventos for each row execute function tg_updated_at();
 
