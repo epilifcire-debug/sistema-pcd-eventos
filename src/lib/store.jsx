@@ -66,6 +66,12 @@ export function AppProvider({ children }) {
   }, [aplicarPerfil])
 
   const trocarSenha = useCallback(async (senha) => aplicarPerfil(await api.trocarSenha(senha)), [aplicarPerfil])
+  // código pelo WhatsApp: confere, grava a senha nova e já entra
+  const entrarComCodigo = useCallback(async (login, codigo, senha) => {
+    const p = await api.confirmarCodigo(login, codigo, senha)
+    aplicarPerfil(p)
+    return p
+  }, [aplicarPerfil])
 
   // ---------- Dados ----------
   // leitor (portaria) recebe só os dados da conferência (nome, CPF, foto, acompanhante)
@@ -280,7 +286,7 @@ export function AppProvider({ children }) {
 
   const role = profile?.role
   const valor = {
-    session, profile, role, carregarPerfil, entrar, trocarSenha,
+    session, profile, role, carregarPerfil, entrar, entrarComCodigo, trocarSenha,
     isAdmin: role === 'admin', isStaff: role === 'admin' || role === 'user', isLeitor: role === 'leitor',
     eventos: evEf, pessoas: peEf, inscricoes: inEf, carregando, recarregar,
     online, pacotes, pendentes, baixarOffline, sincronizarAgora, sair, virar, setVirar, dadosProntos,

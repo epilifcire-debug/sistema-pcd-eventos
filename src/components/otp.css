@@ -1,0 +1,63 @@
+/* Código do WhatsApp (OTP) — no estilo do vídeo de referência, com as cores do Sistema PCD:
+   os 6 pontos "incham" e viram caixas; cada número entra com um pulo; ao acertar, as caixas ficam
+   verdes, viram pontos que formam um visto e o visto se desenha. Errou: treme e fica rosa. */
+.otp { position: relative; display: flex; justify-content: center; gap: 8px; height: 56px; align-items: center; }
+.otp-input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; font-size: 16px; border: 0; background: transparent; color: transparent; caret-color: transparent; }
+.otp-caixa {
+  --tam: 44px;
+  position: relative; display: grid; place-items: center; width: var(--tam); height: 52px; flex: 0 0 auto;
+  border: 1.5px solid #e2dfea; border-radius: 10px; background: #fff;
+  font: 700 24px/1 Onest, system-ui, sans-serif; color: #1e0b3f;
+  transition: border-color .15s, box-shadow .15s, background-color .2s;
+}
+.dark .otp-caixa { background: #110a22; border-color: #2f2547; color: #f3f0fa; }
+.otp-caixa.ativa { border-color: #5b21d6; box-shadow: 0 0 0 3px rgba(91, 33, 214, .18); }
+.dark .otp-caixa.ativa { border-color: #a27bff; box-shadow: 0 0 0 3px rgba(162, 123, 255, .22); }
+.otp-caixa.ativa:empty::after { content: ''; width: 2px; height: 24px; background: currentColor; animation: otp-cursor 1s steps(1) infinite; }
+.otp-digito { display: inline-block; animation: otp-pulo .18s cubic-bezier(.3, 1.6, .6, 1); }
+
+/* entrada: ponto da senha -> caixa */
+.otp--entrada .otp-caixa { animation: otp-inchar .42s cubic-bezier(.2, .9, .25, 1.15) both; animation-delay: calc(var(--i) * 55ms); }
+
+/* conferindo: as bordas respiram */
+.otp--conferindo .otp-caixa { animation: otp-respira .9s ease-in-out infinite; animation-delay: calc(var(--i) * 70ms); }
+
+/* errou */
+.otp--erro { animation: otp-treme .38s ease-in-out; }
+.otp--erro .otp-caixa { border-color: #e8246e; background: #fdeaf1; color: #ad1150; }
+.dark .otp--erro .otp-caixa { background: #45061f; color: #ff86b0; }
+
+/* acertou: verde -> pontos em forma de visto -> visto desenhado */
+.otp--ok .otp-caixa {
+  animation: otp-verde .22s ease-out both, otp-ponto .4s cubic-bezier(.6, 0, .3, 1) both, otp-some .25s ease-in both;
+  animation-delay: calc(var(--i) * 45ms), calc(480ms + var(--i) * 30ms), 1.15s;
+}
+.otp--ok .otp-digito { animation: otp-some .2s ease-in both; animation-delay: calc(460ms + var(--i) * 30ms); }
+.otp-visto { position: absolute; left: 50%; top: 50%; width: 92px; height: 64px; transform: translate(-50%, -50%); pointer-events: none; opacity: 0; }
+.otp--ok .otp-visto { animation: otp-aparece .01s linear 1s both; }
+.otp-visto path { stroke: #12a58c; stroke-width: 9; stroke-linecap: round; stroke-linejoin: round; fill: none; stroke-dasharray: 110; stroke-dashoffset: 110; }
+.otp--ok .otp-visto path { animation: otp-desenha .42s cubic-bezier(.65, 0, .35, 1) 1.02s both; }
+
+@keyframes otp-inchar {
+  0% { width: 9px; height: 9px; border-radius: 50%; background: #1e0b3f; border-color: transparent; }
+  55% { width: calc(var(--tam) + 4px); height: 56px; border-radius: 12px; }
+  100% { width: var(--tam); height: 52px; border-radius: 10px; }
+}
+@keyframes otp-pulo { from { transform: translateY(6px) scale(.6); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes otp-cursor { 50% { opacity: 0; } }
+@keyframes otp-respira { 50% { border-color: #a27bff; box-shadow: 0 0 0 3px rgba(162, 123, 255, .2); } }
+@keyframes otp-treme { 20%, 60% { transform: translateX(-7px); } 40%, 80% { transform: translateX(7px); } }
+@keyframes otp-verde { to { border-color: #12a58c; background: #e7f7f3; color: #0a6e5d; box-shadow: 0 0 0 3px rgba(18, 165, 140, .18); } }
+@keyframes otp-ponto {
+  from { border-color: #12a58c; background: #e7f7f3; }
+  to { width: 10px; height: 10px; border-radius: 50%; border-color: #12a58c; background: #12a58c; box-shadow: none; transform: translate(var(--dx), var(--dy)); }
+}
+@keyframes otp-some { to { opacity: 0; transform: scale(.4); } }
+@keyframes otp-aparece { to { opacity: 1; } }
+@keyframes otp-desenha { to { stroke-dashoffset: 0; } }
+
+/* campos de senha entram depois do visto */
+.otp-libera { animation: otp-libera .35s ease-out both; }
+@keyframes otp-libera { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+
+@media (max-width: 360px) { .otp { gap: 6px; } .otp-caixa { --tam: 40px; } }

@@ -25,6 +25,9 @@ export const api = {
   sair: () => req('/sair', { metodo: 'POST' }),
   eu: () => req('/eu'),
   trocarSenha: (senha) => req('/senha', { metodo: 'POST', corpo: { senha } }),
+  pedirCodigo: (login) => req('/codigo/pedir', { metodo: 'POST', corpo: { login } }),
+  verificarCodigo: (login, codigo) => req('/codigo/verificar', { metodo: 'POST', corpo: { login, codigo } }),
+  confirmarCodigo: (login, codigo, senha) => req('/codigo/confirmar', { metodo: 'POST', corpo: { login, codigo, senha } }),
   // dados
   dados: () => req('/dados'),
   mudancas: (desde) => req('/inscricoes?desde=' + encodeURIComponent(desde)),

@@ -1,17 +1,68 @@
 import { useRef, useState } from 'react'
+import { api } from '../lib/api'
 import { useApp } from '../lib/store'
 import { Botao, Campo } from '../components/ui'
 import { transicaoTroca } from '../lib/transicoes-login'
+import CodigoOtp from '../components/CodigoOtp'
 
 // Login no layout do Sistema PCD (design system Point do Ingresso): card-ingresso com serrilha.
 // Entrar ↔ Recuperar acesso troca com a cortina dentro do card; ao entrar, a mesma cortina cobre a tela (App).
 export default function Login() {
-  const { avisar, setVirar, entrar } = useApp()
+  const { avisar, setVirar, entrar, entrarComCodigo } = useApp()
   const [modo, setModo] = useState('entrar')
   const [login, setLogin] = useState('')
   const [senha, setSenha] = useState('')
   const [ok, setOk] = useState(false)
+  // criar ou recuperar senha com código pelo WhatsApp
+  const [codigo, setCodigo] = useState('')
+  const [nova, setNova] = useState('')
+  const [nova2, setNova2] = useState('')
+  const [enviado, setEnviado] = useState(false)
+  const [estadoOtp, setEstadoOtp] = useState('digitando') // digitando | conferindo | erro | ok
+  const [liberado, setLiberado] = useState(false) // código aceito: aparecem nova senha e confirmar
   const card = useRef(null)
+
+  // 6º número digitado: confere na hora (sem gastar o código) e anima o resultado
+  async function mudarCodigo(v) {
+    setCodigo(v)
+    if (estadoOtp === 'erro') setEstadoOtp('digitando')
+    if (v.length < 6) return
+    setEstadoOtp('conferindo')
+    try {
+      await api.verificarCodigo(login, v)
+      setEstadoOtp('ok')
+    } catch (err) {
+      setEstadoOtp('erro')
+      avisar(err.message, 'erro')
+      setTimeout(() => setCodigo(''), 380)
+    }
+  }
+
+  async function pedirCodigo(e) {
+    e.preventDefault()
+    if (!login.trim()) return avisar('Informe o usuário', 'erro')
+    setOk(true)
+    try {
+      const r = await api.pedirCodigo(login)
+      setEnviado(true); setCodigo(''); setEstadoOtp('digitando'); setLiberado(false)
+      avisar(r.aviso)
+    } catch (err) { avisar(err.message, 'erro') } finally { setOk(false) }
+  }
+
+  async function salvarNova(e) {
+    e.preventDefault()
+    if (nova.length < 6) return avisar('A senha precisa ter pelo menos 6 caracteres', 'erro')
+    if (nova !== nova2) return avisar('As senhas não conferem', 'erro')
+    setOk(true)
+    setVirar('saindo')
+    try {
+      await entrarComCodigo(login, codigo, nova)
+    } catch (err) {
+      setOk(false)
+      setVirar(null)
+      avisar(err.message, 'erro')
+    }
+  }
 
   const trocar = (proximo, e) =>
     transicaoTroca(card.current, { tipo: 'cortina', origem: e, onMeio: () => setModo(proximo) })
@@ -55,19 +106,49 @@ export default function Login() {
             <Campo label="Senha" type="password" value={senha} onChange={(e) => setSenha(e.target.value)} autoComplete="current-password" required />
             <Botao className="!min-h-[48px] w-full !text-base" carregando={ok}>Entrar no sistema</Botao>
             <button type="button" onClick={(e) => trocar('esqueci', e)} className="min-h-[44px] w-full text-sm text-purple-600 hover:underline dark:text-purple-300">
-              Esqueci minha senha
+              Criar ou recuperar senha
             </button>
           </form>
         ) : (
-          <div className="space-y-4 px-7 pb-2 pt-[18px]">
+          <form onSubmit={liberado ? salvarNova : enviado ? (e) => e.preventDefault() : pedirCodigo} className="space-y-4 px-7 pb-2 pt-[18px]">
             <div>
-              <h1 className="font-cartaz text-[40px] font-bold leading-none">Recuperar acesso</h1>
+              <h1 className="font-cartaz text-[40px] font-bold leading-none">Criar ou recuperar senha</h1>
               <p className="mt-1.5 text-sm leading-relaxed text-gray-500 dark:text-gray-400">
-                Peça a um administrador para redefinir a sua senha na tela Usuários. Você entra com a senha provisória e cria uma nova.
+                {liberado
+                  ? 'Código aceito. Agora crie a sua senha.'
+                  : enviado
+                    ? 'Digite o código de 6 números que chegou no seu WhatsApp. Ele vale 10 minutos.'
+                    : 'Enviamos um código para o WhatsApp cadastrado na sua conta. Sem WhatsApp cadastrado, peça a um administrador.'}
               </p>
             </div>
-            <Botao type="button" className="!min-h-[48px] w-full !text-base" onClick={(e) => trocar('entrar', e)}>Voltar para o login</Botao>
-          </div>
+            <Campo label="Usuário ou e-mail" type="text" value={login} onChange={(e) => { setLogin(e.target.value); setEnviado(false); setLiberado(false) }}
+              autoComplete="username" autoCapitalize="none" autoCorrect="off" spellCheck={false} disabled={liberado} required />
+            {enviado && !liberado && (
+              <div>
+                <span className="mb-2 block text-sm font-medium text-tinta dark:text-gray-200">Código do WhatsApp</span>
+                <CodigoOtp valor={codigo} onChange={mudarCodigo} estado={estadoOtp} onFimOk={() => setLiberado(true)} />
+              </div>
+            )}
+            {liberado && (
+              <div className="otp-libera space-y-4">
+                <Campo label="Nova senha" type="password" value={nova} onChange={(e) => setNova(e.target.value)} autoComplete="new-password" autoFocus required />
+                <Campo label="Confirmar a nova senha" type="password" value={nova2} onChange={(e) => setNova2(e.target.value)} autoComplete="new-password" required />
+              </div>
+            )}
+            {(!enviado || liberado) && (
+              <Botao className="!min-h-[48px] w-full !text-base" carregando={ok}>
+                {liberado ? 'Salvar senha e entrar' : 'Enviar código'}
+              </Botao>
+            )}
+            {enviado && !liberado && (
+              <button type="button" onClick={pedirCodigo} className="min-h-[44px] w-full text-sm text-purple-600 hover:underline dark:text-purple-300">
+                Não chegou? Enviar outro código
+              </button>
+            )}
+            <button type="button" onClick={(e) => trocar('entrar', e)} className="min-h-[44px] w-full text-sm text-gray-500 hover:underline dark:text-gray-400">
+              Voltar para o login
+            </button>
+          </form>
         )}
 
         <div className="pb-[22px] pt-2 text-center text-xs text-gray-500 dark:text-gray-400">

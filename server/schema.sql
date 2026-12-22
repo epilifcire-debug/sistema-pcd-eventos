@@ -30,6 +30,21 @@ create table if not exists profiles (
 create unique index if not exists profiles_email_idx on profiles (lower(email));
 -- validade da senha provisória (v2.3.0): sem data = vencida, o admin redefine e o sistema gera uma nova
 alter table profiles add column if not exists senha_expira_em timestamptz;
+-- WhatsApp da conta (v2.4.0): recebe o código para criar ou recuperar a senha
+alter table profiles add column if not exists whatsapp text;
+-- e-mail opcional da conta (v2.4.0): entra com o usuário OU com este e-mail
+alter table profiles add column if not exists email_contato text;
+create unique index if not exists profiles_email_contato_idx on profiles (lower(email_contato)) where email_contato is not null;
+create table if not exists codigos_senha (
+  id          bigint generated always as identity primary key,
+  profile_id  uuid not null references profiles(id) on delete cascade,
+  codigo_hash text not null,               -- HMAC do código; o código em si nunca fica no banco
+  expira_em   timestamptz not null,
+  tentativas  integer not null default 0,
+  usado       boolean not null default false,
+  created_at  timestamptz not null default now()
+);
+create index if not exists codigos_senha_profile_idx on codigos_senha (profile_id, created_at desc);
 
 -- ---------------------------------------------------------------------
 -- Eventos

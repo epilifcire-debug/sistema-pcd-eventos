@@ -3,7 +3,7 @@ import { UserCog, Plus, KeyRound, Pencil, Trash2 } from 'lucide-react'
 import { useApp } from '../lib/store'
 import { api } from '../lib/api'
 import { Badge, Botao, Card, Campo, Confirmar, Modal, Selecao, Titulo, Vazio } from '../components/ui'
-import { loginParaEmail, nomeDeLogin, normalizarUsuario } from '../lib/utils'
+import { nomeDeLogin, normalizarUsuario } from '../lib/utils'
 
 const PERFIS = { admin: 'Admin', user: 'Equipe', leitor: 'Portaria' }
 
@@ -13,7 +13,7 @@ function FormUsuario({ usuario, onFechar, onSalvo, onSenha }) {
   const { isAdmin, avisar } = useApp()
   const novo = !usuario
   const [f, setF] = useState(() => ({
-    nome: '', usuario: '', role: isAdmin ? 'user' : 'leitor', acesso_conferidos: true, acesso_abada: true, ativo: true, ...(usuario || {}),
+    nome: '', usuario: '', email_contato: '', whatsapp: '', role: isAdmin ? 'user' : 'leitor', acesso_conferidos: true, acesso_abada: true, ativo: true, ...(usuario || {}),
   }))
   const [ok, setOk] = useState(false)
 
@@ -23,10 +23,10 @@ function FormUsuario({ usuario, onFechar, onSalvo, onSenha }) {
     try {
       if (novo) {
         if (!f.usuario.trim()) throw new Error('Informe o usuário')
-        const r = await chamar({ action: 'create', nome: f.nome, role: f.role, acesso_conferidos: f.acesso_conferidos, acesso_abada: f.acesso_abada, email: loginParaEmail(f.usuario) })
+        const r = await chamar({ action: 'create', nome: f.nome, usuario: f.usuario, email_contato: f.email_contato, whatsapp: f.whatsapp, role: f.role, acesso_conferidos: f.acesso_conferidos, acesso_abada: f.acesso_abada })
         onSenha({ nome: f.nome || f.usuario, senha: r.senha_provisoria })
       }
-      else await chamar({ action: 'update', id: usuario.id, nome: f.nome, role: f.role, acesso_conferidos: f.acesso_conferidos, acesso_abada: f.acesso_abada, ativo: f.ativo })
+      else await chamar({ action: 'update', id: usuario.id, nome: f.nome, whatsapp: f.whatsapp || '', email_contato: f.email_contato || '', role: f.role, acesso_conferidos: f.acesso_conferidos, acesso_abada: f.acesso_abada, ativo: f.ativo })
       if (!novo) avisar('Usuário atualizado')
       onSalvo()
       onFechar()
@@ -40,9 +40,13 @@ function FormUsuario({ usuario, onFechar, onSalvo, onSenha }) {
         <>
           <Campo label="Usuário (login)" obrigatorio value={f.usuario} autoCapitalize="none" autoCorrect="off" spellCheck={false}
             placeholder="ex.: porta1 ou joao.silva"
-            onChange={(e) => setF({ ...f, usuario: e.target.value.includes('@') ? e.target.value.trim() : normalizarUsuario(e.target.value) })} />
+            onChange={(e) => setF({ ...f, usuario: normalizarUsuario(e.target.value) })} />
         </>
       )}
+      <Campo label="E-mail (opcional, também serve para entrar)" type="email" value={f.email_contato || ''} autoCapitalize="none"
+        placeholder="ex.: joao@gmail.com" onChange={(e) => setF({ ...f, email_contato: e.target.value.trim() })} />
+      <Campo label="WhatsApp (recebe o código para criar a senha)" type="tel" inputMode="tel" value={f.whatsapp || ''}
+        placeholder="DDD + número, ex.: 79 99999-9999" onChange={(e) => setF({ ...f, whatsapp: e.target.value })} />
       <Campo label="Perfil">
         <Selecao value={f.role} onChange={(e) => setF({ ...f, role: e.target.value })}>
           {isAdmin && <option value="admin">Admin</option>}
@@ -102,7 +106,7 @@ export default function Usuarios() {
                 {!u.ativo && <Badge cor="vermelho">Desativado</Badge>}
                 {u.id === profile.id && <Badge cor="verde">Você</Badge>}
               </div>
-              <div className="truncate text-xs text-gray-500">{nomeDeLogin(u.email)}</div>
+              <div className="truncate text-xs text-gray-500">{nomeDeLogin(u.email)}{u.email_contato ? ` · ${u.email_contato}` : ''}</div>
               {u.role === 'leitor' && (
                 <div className="text-xs text-gray-400">{[u.acesso_conferidos && 'Conferidos', u.acesso_abada && 'Abadá'].filter(Boolean).join(' · ') || 'Sem telas'}</div>
               )}

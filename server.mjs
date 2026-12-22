@@ -38,6 +38,17 @@ const loginParaEmail = (login) => {
   return l.includes('@') ? l : `${normalizar(l).replace(/[^a-z0-9._-]/g, '')}@${DOMINIO_LOGIN}`
 }
 const semSenha = ({ senha_hash, sessao_ver, senha_expira_em, ...p }) => p
+// entra com o usuário (vira usuario@pcd.efcsys.com) ou com o e-mail opcional da conta
+const perfilPorLogin = (login, campos = '*') =>
+  q1(`select ${campos} from profiles where lower(email) = $1 or lower(email_contato) = $1 order by (lower(email) = $1) desc limit 1`, [loginParaEmail(login)])
+async function emailContatoOk(v, id = null) {
+  const e = String(v || '').trim().toLowerCase()
+  if (!e) return null
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e) || e.endsWith(`@${DOMINIO_LOGIN}`)) erro('E-mail inválido')
+  const ja = await q1('select id from profiles where (lower(email) = $1 or lower(email_contato) = $1) and id is distinct from $2', [e, id])
+  if (ja) erro('Esse e-mail já está em outra conta')
+  return e
+}
 
 class ErroApp extends Error {
   constructor(msg, status = 400) { super(msg); this.status = status }
@@ -103,6 +114,18 @@ const bloqueado = (chave, limite = 8) => {
   const t = tentativas.get(chave)
   return t && Date.now() - t.inicio < 15 * 60e3 && t.n >= limite
 }
+const pedidosCodigo = new Map()
+function contarCodigo(chave) {
+  const agora = Date.now()
+  const t = pedidosCodigo.get(chave)
+  if (!t || agora - t.inicio > 3600e3) pedidosCodigo.set(chave, { inicio: agora, n: 1 })
+  else t.n++
+}
+const bloqueadoCodigo = (chave, limite) => {
+  const t = pedidosCodigo.get(chave)
+  return t && Date.now() - t.inicio < 3600e3 && t.n >= limite
+}
+setInterval(() => { const agora = Date.now(); for (const [k, t] of pedidosCodigo) if (agora - t.inicio > 3600e3) pedidosCodigo.delete(k) }, 3600e3).unref()
 // limpa contagens velhas para o mapa não crescer sem fim
 setInterval(() => { const agora = Date.now(); for (const [k, t] of tentativas) if (agora - t.inicio > 15 * 60e3) tentativas.delete(k) }, 15 * 60e3).unref()
 
@@ -112,12 +135,12 @@ api.post('/login', r(async (req, res) => {
   const email = loginParaEmail(login)
   const chave = `${req.ip}|${email}`
   if (bloqueado(chave) || bloqueado(email, 20)) erro('Muitas tentativas. Espere 15 minutos e tente de novo.', 429)
-  const p = await q1('select * from profiles where lower(email) = $1', [email])
+  const p = await perfilPorLogin(login)
   const ok = p?.senha_hash && (await bcrypt.compare(String(senha), p.senha_hash))
   if (!ok) { contarErro(chave); contarErro(email); erro('Usuário ou senha incorretos', 401) }
   if (!p.ativo) erro('Sua conta está desativada. Fale com um administrador.', 403)
   if (p.trocar_senha && (!p.senha_expira_em || new Date(p.senha_expira_em) < new Date())) {
-    erro('Sua senha provisória venceu. Peça uma nova ao administrador.', 403)
+    erro('Sua senha provisória venceu. Use "Criar ou recuperar senha" ou peça uma nova ao administrador.', 403)
   }
   tentativas.delete(chave)
   emitirSessao(res, p)
@@ -138,6 +161,88 @@ api.post('/senha', logado({ livre: true }), r(async (req, res) => {
   const p = await q1('update profiles set senha_hash = $2, trocar_senha = false, senha_expira_em = null, sessao_ver = sessao_ver + 1 where id = $1 returning *', [req.eu.id, hash])
   emitirSessao(res, p) // sessões em outros aparelhos caem; esta continua
   res.json(semSenha(p))
+}))
+
+// ---------------------------------------------------------------- código pelo WhatsApp (criar ou recuperar a senha)
+// O código (6 dígitos) vai pelo bot da Agenda, no WhatsApp cadastrado na conta. Vale 10 min, uma vez, 5 tentativas.
+// Nenhuma senha passa pelo WhatsApp; no banco fica só o HMAC do código.
+const VALIDADE_CODIGO = 10 * 60e3
+const BOT_URL = (process.env.BOT_URL || '').replace(/\/+$/, '')
+const BOT_TOKEN = process.env.BOT_INTEGRACAO_TOKEN || ''
+function whatsappOk(v) {
+  if (v === null || v === undefined || String(v).trim() === '') return null
+  const d = String(v).replace(/\D/g, '')
+  if (d.length < 10 || d.length > 13) erro('WhatsApp inválido: use DDD + número')
+  return d
+}
+const hashCodigo = (id, codigo) => crypto.createHmac('sha256', SEGREDO).update(`${id}:${codigo}`).digest('hex')
+const iguais = (a, b) => a.length === b.length && crypto.timingSafeEqual(Buffer.from(a), Buffer.from(b))
+const AVISO_CODIGO = 'Se o usuário tiver WhatsApp cadastrado, o código chega em instantes pelo WhatsApp da Point do Ingresso.'
+
+async function mandarCodigo(telefone, codigo) {
+  if (!BOT_URL || BOT_TOKEN.length < 32) throw new Error('BOT_URL ou BOT_INTEGRACAO_TOKEN não configurados')
+  const r = await fetch(`${BOT_URL}/integracao/codigo-senha`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', authorization: `Bearer ${BOT_TOKEN}` },
+    body: JSON.stringify({ telefone, codigo }),
+    signal: AbortSignal.timeout(10_000),
+  })
+  if (!r.ok) throw new Error(`bot respondeu ${r.status}`)
+}
+
+api.post('/codigo/pedir', r(async (req, res) => {
+  const email = loginParaEmail(req.body?.login)
+  if (!req.body?.login || email.startsWith('@')) erro('Informe o usuário')
+  // até 3 códigos por hora para o mesmo login e 10 por aparelho
+  const kLogin = `codigo|${email}`
+  const kIp = `codigo-ip|${req.ip}`
+  if (bloqueadoCodigo(kLogin, 3) || bloqueadoCodigo(kIp, 10)) erro('Muitos pedidos de código. Espere uma hora e tente de novo.', 429)
+  contarCodigo(kLogin); contarCodigo(kIp)
+  const p = await perfilPorLogin(req.body.login, 'id, ativo, whatsapp')
+  if (p?.ativo && p.whatsapp) {
+    const codigo = String(crypto.randomInt(0, 1e6)).padStart(6, '0')
+    await transacao(async (t) => {
+      await t('update codigos_senha set usado = true where profile_id = $1 and not usado', [p.id]) // só o último vale
+      await t('insert into codigos_senha (profile_id, codigo_hash, expira_em) values ($1, $2, $3)',
+        [p.id, hashCodigo(p.id, codigo), new Date(Date.now() + VALIDADE_CODIGO)])
+    })
+    try { await mandarCodigo(p.whatsapp, codigo) } catch (e) { console.error('Código pelo WhatsApp:', e.message) }
+  }
+  res.json({ ok: true, aviso: AVISO_CODIGO }) // mesma resposta exista ou não a conta
+}))
+
+// confere o código sem gastar: erro conta tentativa (5 erros e o código morre)
+async function conferirCodigo(login, codigo) {
+  if (!/^\d{6}$/.test(String(codigo || ''))) erro('O código tem 6 números')
+  const p = await perfilPorLogin(login, 'id, ativo')
+  const c = p && await q1('select * from codigos_senha where profile_id = $1 and not usado order by created_at desc limit 1', [p.id])
+  if (!p?.ativo || !c || new Date(c.expira_em) < new Date() || c.tentativas >= 5) erro('Código vencido ou inválido. Peça um novo.', 400)
+  if (!iguais(c.codigo_hash, hashCodigo(p.id, String(codigo)))) {
+    await q('update codigos_senha set tentativas = tentativas + 1, usado = (tentativas + 1 >= 5) where id = $1', [c.id])
+    erro(c.tentativas + 1 >= 5 ? 'Código errado 5 vezes. Peça um novo.' : 'Código errado. Confira e tente de novo.', 400)
+  }
+  return { p, c }
+}
+
+api.post('/codigo/verificar', r(async (req, res) => {
+  await conferirCodigo(req.body?.login, req.body?.codigo)
+  res.json({ ok: true })
+}))
+
+api.post('/codigo/confirmar', r(async (req, res) => {
+  const { login, codigo, senha } = req.body || {}
+  const nova = String(senha || '')
+  if (nova.length < 6) erro('A senha precisa ter pelo menos 6 caracteres')
+  const { p, c } = await conferirCodigo(login, codigo)
+  const hash = await bcrypt.hash(nova, 10)
+  const perfil = await transacao(async (t) => {
+    await t('update codigos_senha set usado = true where id = $1', [c.id])
+    const [x] = await t(`update profiles set senha_hash = $2, trocar_senha = false, senha_expira_em = null, sessao_ver = sessao_ver + 1
+                         where id = $1 returning *`, [p.id, hash])
+    return x
+  })
+  emitirSessao(res, perfil) // já entra no sistema
+  res.json(semSenha(perfil))
 }))
 
 // ---------------------------------------------------------------- dados
@@ -408,17 +513,19 @@ api.post('/usuarios', staff, r(async (req, res) => {
   }
 
   if (b.action === 'create') {
-    const email = loginParaEmail(b.email || b.usuario)
+    const usuario = normalizar(b.usuario).replace(/[^a-z0-9._-]/g, '')
+    if (!usuario) erro('Informe o usuário')
+    const email = loginParaEmail(usuario)
     const role = b.role || 'user'
-    if (!email || email.startsWith('@')) erro('Informe o usuário')
     if (!PAPEIS.includes(role)) erro('perfil inválido')
     if (me.role !== 'admin' && role !== 'leitor') erro('somente admin cria contas da equipe', 403)
-    if (await q1('select 1 from profiles where lower(email) = $1', [email])) erro('Já existe um usuário com esse login')
+    if (await q1('select 1 from profiles where lower(email) = $1 or lower(email_contato) = $1', [email])) erro('Já existe um usuário com esse login')
+    const emailContato = await emailContatoOk(b.email_contato)
     const senha = senhaProvisoria()
     const hash = await bcrypt.hash(senha, 10)
-    const p = await q1(`insert into profiles (email, nome, role, acesso_conferidos, acesso_abada, trocar_senha, senha_hash, senha_expira_em)
-                        values ($1,$2,$3,$4,$5,true,$6,$7) returning id`,
-    [email, b.nome || '', role, b.acesso_conferidos !== false, b.acesso_abada !== false, hash, new Date(Date.now() + VALIDADE_PROVISORIA)])
+    const p = await q1(`insert into profiles (email, nome, role, acesso_conferidos, acesso_abada, trocar_senha, senha_hash, senha_expira_em, whatsapp, email_contato)
+                        values ($1,$2,$3,$4,$5,true,$6,$7,$8,$9) returning id`,
+    [email, b.nome || '', role, b.acesso_conferidos !== false, b.acesso_abada !== false, hash, new Date(Date.now() + VALIDADE_PROVISORIA), whatsappOk(b.whatsapp), emailContato])
     return res.json({ ok: true, id: p.id, senha_provisoria: senha }) // mostrada uma vez a quem criou
   }
 
@@ -432,6 +539,8 @@ api.post('/usuarios', staff, r(async (req, res) => {
     for (const k of ['nome', 'role', 'acesso_conferidos', 'acesso_abada', 'ativo']) {
       if (b[k] !== undefined) { vals.push(b[k]); sets.push(`${k} = $${vals.length}`) }
     }
+    if (b.whatsapp !== undefined) { vals.push(whatsappOk(b.whatsapp)); sets.push(`whatsapp = $${vals.length}`) }
+    if (b.email_contato !== undefined) { vals.push(await emailContatoOk(b.email_contato, b.id)); sets.push(`email_contato = $${vals.length}`) }
     if (b.ativo === false) sets.push('sessao_ver = sessao_ver + 1') // derruba a sessão de quem foi desativado
     if (sets.length) await q(`update profiles set ${sets.join(', ')} where id = $1`, vals)
     return res.json({ ok: true })
