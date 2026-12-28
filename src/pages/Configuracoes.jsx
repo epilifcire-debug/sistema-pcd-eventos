@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
-import { Settings, HardDrive, Link2, Unlink, FolderOpen, UploadCloud, CheckCircle2, MessageCircle } from 'lucide-react'
+import { Settings, HardDrive, Link2, Unlink, FolderOpen, UploadCloud, CheckCircle2, MessageCircle, ImageDown } from 'lucide-react'
 import { useApp } from '../lib/store'
-import { api } from '../lib/api'
+import { api, comprimirImagem } from '../lib/api'
 import { enviarParaDrive, linkPastaDrive } from '../lib/drive'
 import { dataHora } from '../lib/utils'
 import { Badge, Botao, Card, Confirmar, Titulo } from '../components/ui'
@@ -14,6 +14,34 @@ export default function Configuracoes() {
   const [migrando, setMigrando] = useState(null)
   const [zap, setZap] = useState(null) // contagem da chave "Avisar pelo WhatsApp"
   const [ligarTodos, setLigarTodos] = useState(false)
+  const [grandes, setGrandes] = useState(null) // fotos e imagens de evento acima de 400 KB
+  const [reduzir, setReduzir] = useState(false)
+  const [reduzindo, setReduzindo] = useState(null)
+  const contarGrandes = () => api.arquivosGrandes().then(setGrandes).catch(() => setGrandes(null))
+  useEffect(() => { contarGrandes() }, [])
+  const mb = (b) => (b / 1048576).toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + ' MB'
+
+  // reduz no navegador, com a mesma regra das fotos novas (foto 1200 px, evento 1600 px), e troca no banco
+  async function reduzirFotos() {
+    const lista = grandes || []
+    const st = { feito: 0, total: lista.length, antes: 0, depois: 0, falhas: 0 }
+    setReduzindo({ ...st })
+    for (const a of lista) {
+      try {
+        const original = await api.baixarArquivo(a.bucket, a.path)
+        const menor = await comprimirImagem(original, a.bucket === 'eventos' ? 1600 : 1200, a.bucket === 'eventos' ? 0.85 : 0.82)
+        if (menor !== original && menor.size < original.size) {
+          await api.enviarArquivo(a.bucket, a.path, menor, 'image/jpeg')
+          st.antes += original.size; st.depois += menor.size
+        }
+      } catch { st.falhas++ }
+      st.feito++
+      setReduzindo({ ...st })
+    }
+    avisar(`Fotos reduzidas: ${mb(st.antes)} viraram ${mb(st.depois)}.${st.falhas ? ` ${st.falhas} falharam.` : ''}`, st.falhas ? 'erro' : 'ok')
+    setReduzindo(null)
+    contarGrandes()
+  }
 
   const contarZap = () => api.whatsappTodosContar().then(setZap).catch(() => setZap(null))
   useEffect(() => { contarZap() }, [])
@@ -141,6 +169,31 @@ export default function Configuracoes() {
           </>
         ) : <p className="text-sm text-gray-500">Contando cadastros…</p>}
       </Card>
+
+
+      {grandes && (grandes.length > 0 || reduzindo) && (
+        <Card className="mt-4 p-5">
+          <div className="mb-1 flex items-center gap-2 font-semibold"><ImageDown className="h-5 w-5 text-purple-600" /> Fotos pesadas</div>
+          <p className="mb-3 text-sm text-gray-500">
+            {grandes.length} foto(s) antigas somam {mb(grandes.reduce((t, a) => t + a.tamanho, 0))}. Reduzidas como as fotos novas, ficam leves para o celular, para a conferência sem internet e para o servidor.
+          </p>
+          {reduzindo ? (
+            <div>
+              <div className="mb-1 text-sm">Reduzindo… {reduzindo.feito}/{reduzindo.total}{reduzindo.falhas ? ` · ${reduzindo.falhas} falha(s)` : ''}</div>
+              <div className="h-2 rounded bg-gray-200 dark:bg-gray-700">
+                <div className="h-2 rounded bg-purple-600 transition-all" style={{ width: `${(reduzindo.feito / reduzindo.total) * 100}%` }} />
+              </div>
+            </div>
+          ) : (
+            <Botao onClick={() => setReduzir(true)}><ImageDown className="h-4 w-4" /> Reduzir fotos pesadas</Botao>
+          )}
+        </Card>
+      )}
+
+      <Confirmar aberto={reduzir} perigo={false} titulo="Reduzir fotos pesadas" textoSim={`Reduzir ${grandes?.length ?? ''} fotos`}
+        texto="Cada foto é trocada por uma versão menor (até 1200 px, como as fotos novas; imagens de evento até 1600 px). A original não fica guardada no sistema, então baixe antes o ZIP das fotos em Banco de dados se quiser uma cópia."
+        onNao={() => setReduzir(false)}
+        onSim={() => { setReduzir(false); reduzirFotos() }} />
 
       <Confirmar aberto={ligarTodos} perigo={false} titulo="Ligar aviso pelo WhatsApp" textoSim={`Ligar ${zap?.a_ligar ?? ''} cadastros`}
         texto={`A chave "Avisar pelo WhatsApp" vai ser ligada em ${zap?.a_ligar ?? 0} cadastros com telefone. Eles passam a receber pelo número da loja o aviso de cada evento marcado e, se o lembrete estiver ligado no bot, o lembrete da véspera. Dá para desligar um por um no cadastro.`}

@@ -4,4 +4,4 @@ LANGUAGE=node
 VERSION=recommended
 MEMORY=512
 SUBDOMAIN=sistemapcd
-CUSTOM_COMMAND=npm run build && node server.mjs
+CUSTOM_COMMAND=node --max-semi-space-size=2 server.mjs

@@ -52,6 +52,7 @@ export const api = {
       metodo: 'PUT', corpo: blob, cabecalhos: { 'Content-Type': tipo || blob.type || 'application/octet-stream' },
     }),
   removerArquivo: (bucket, caminho) => req(`/arquivos/${bucket}/${caminho.split('/').map(encodeURIComponent).join('/')}`, { metodo: 'DELETE' }).catch(() => {}),
+  arquivosGrandes: () => req('/arquivos-grandes'),
   baixarArquivo: async (bucket, caminho) => (await req(`/arquivos/${bucket}/${caminho.split('/').map(encodeURIComponent).join('/')}`, { bruto: true })).blob(),
   // Google Drive
   driveStatus: () => req('/drive/status'),

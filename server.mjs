@@ -11,13 +11,17 @@ import express from 'express'
 import cookieParser from 'cookie-parser'
 import jwt from 'jsonwebtoken'
 import bcrypt from 'bcryptjs'
-import { q, q1, transacao, prepararBanco } from './server/db.mjs'
+import { q, q1, qArquivo, encerrarBanco, transacao, prepararBanco } from './server/db.mjs'
 import * as drive from './server/drive.mjs'
 
 const RAIZ = path.dirname(fileURLToPath(import.meta.url))
 const DIST = path.join(RAIZ, 'dist')
 const PORT = Number(process.env.PORT || 80)
 const VERSAO = JSON.parse(fs.readFileSync(path.join(RAIZ, 'package.json'), 'utf8')).version
+try {
+  const vDist = fs.readFileSync(path.join(DIST, 'versao.txt'), 'utf8').trim()
+  if (vDist !== VERSAO) console.warn(`ATENÇÃO: dist/ é da v${vDist}, o package.json é v${VERSAO}. Rode npm run build e commite o dist/.`)
+} catch { console.warn('ATENÇÃO: falta dist/versao.txt. Rode npm run build e commite o dist/.') }
 const SEGREDO = process.env.JWT_SECRET || ''
 if (SEGREDO.length < 32) {
   console.error('JWT_SECRET precisa ter pelo menos 32 caracteres (variáveis do app na Shard).')
@@ -72,7 +76,9 @@ api.use(express.json({ limit: '30mb' }))
 // as rotas async passam o erro adiante
 const r = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next)
 
-api.get('/saude', r(async (req, res) => { await q('select 1'); res.json({ ok: true, versao: VERSAO }) }))
+const saude = r(async (req, res) => { await q('select 1'); res.json({ ok: true, versao: VERSAO }) })
+api.get('/saude', saude)
+app.get('/health', saude)
 
 // ---------------------------------------------------------------- sessão
 function emitirSessao(res, perfil) {
@@ -479,6 +485,7 @@ api.post('/resetar', admin, r(async (req, res) => {
 
 // ---------------------------------------------------------------- arquivos
 const BUCKETS = ['fotos', 'documentos', 'eventos']
+const PEDACO = 256 * 1024
 const caminhoOk = (p) => p && !p.includes('..') && !p.startsWith('/') && p.length < 400
 
 api.put(/^\/arquivos\/(fotos|documentos|eventos)\/(.+)$/, staff, express.raw({ type: () => true, limit: '25mb' }), r(async (req, res) => {
@@ -504,13 +511,29 @@ api.get(/^\/arquivos\/(fotos|documentos|eventos)\/(.+)$/, r(async (req, res) => 
     if (!eu || eu.trocar_senha) erro('não autenticado', 401)
     if (bucket === 'documentos' && eu.role === 'leitor') erro('sem permissão', 403)
   }
-  const a = await q1('select mime, dados from arquivos where bucket = $1 and path = $2', [bucket, p])
+  const a = await q1('select mime, octet_length(dados) as tamanho, extract(epoch from created_at)::bigint as em from arquivos where bucket = $1 and path = $2', [bucket, p])
   if (!a) erro('arquivo não encontrado', 404)
   const seguro = a.mime.startsWith('image/') && a.mime !== 'image/svg+xml' || a.mime === 'application/pdf'
-  res.setHeader('Content-Type', seguro ? a.mime : 'application/octet-stream')
+  const etag = `"${a.tamanho}-${a.em}"`
+  res.setHeader('ETag', etag)
   res.setHeader('Cache-Control', bucket === 'eventos' ? 'public, max-age=86400' : 'private, max-age=86400')
+  if (req.headers['if-none-match'] === etag) return res.status(304).end()
+  res.setHeader('Content-Type', seguro ? a.mime : 'application/octet-stream')
+  res.setHeader('Content-Length', a.tamanho)
   if (!seguro) res.setHeader('Content-Disposition', 'attachment')
-  res.send(a.dados)
+  // lê em pedaços: o pg traz bytea como texto hex (2x o tamanho), e um arquivo inteiro de uma vez enchia a memória
+  for (let ini = 1; ini <= a.tamanho; ini += PEDACO) {
+    const [{ d }] = await qArquivo('select substring(dados from $3 for $4) as d from arquivos where bucket = $1 and path = $2', [bucket, p, ini, PEDACO])
+    if (!res.write(d)) await new Promise((ok) => res.once('drain', ok))
+    if (res.destroyed) return
+  }
+  res.end()
+}))
+
+// admin: arquivos maiores que o limite (fotos e imagens de evento antigas, vindas do Base44 sem reduzir)
+api.get('/arquivos-grandes', admin, r(async (req, res) => {
+  res.json(await q(`select bucket, path, mime, tamanho from arquivos
+    where bucket in ('fotos','eventos') and mime like 'image/%' and tamanho > 400000 order by tamanho desc`))
 }))
 
 api.delete(/^\/arquivos\/(fotos|documentos|eventos)\/(.+)$/, staff, r(async (req, res) => {
@@ -713,4 +736,15 @@ await prepararBanco()
 await criarMaster()
 // limpeza diária das inscrições de eventos que já passaram (04:00 em Brasília ≈ a cada 24h)
 setInterval(() => q('select cancelar_inscricoes_expiradas()').catch((e) => console.error('expiradas:', e.message)), 6 * 3600e3)
-app.listen(PORT, () => console.log(`Sistema PCD v${VERSAO} na porta ${PORT}`))
+const servidor = app.listen(PORT, () => console.log(`Sistema PCD v${VERSAO} na porta ${PORT}`))
+
+// atualização na Shard: termina os pedidos em andamento antes de sair (até 10 s)
+let saindo = false
+for (const sinal of ['SIGTERM', 'SIGINT']) process.once(sinal, () => {
+  if (saindo) return
+  saindo = true
+  console.log(`Encerrando (${sinal})`)
+  const forcar = setTimeout(() => { servidor.closeAllConnections(); process.exit(1) }, 10_000)
+  servidor.close(async () => { await encerrarBanco().catch(() => {}); clearTimeout(forcar); process.exit(0) })
+  servidor.closeIdleConnections()
+})

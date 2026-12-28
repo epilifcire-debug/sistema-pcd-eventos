@@ -9,11 +9,10 @@ server.mjs                    → servidor: entrega o app e a API (/api/...)
 server/schema.sql             → banco completo (roda sozinho no primeiro boot, pode repetir)
 server/db.mjs                 → conexão com o Postgres
 server/drive.mjs              → envio dos documentos para o Google Drive
-server/importar-supabase.mjs  → copia tudo do Supabase antigo (dados, usuários, fotos, documentos)
 src/                          → app React
 .shardcloud                   → configuração da Aplicação na Shard Cloud
 .env.example                  → variáveis que vão no painel da Shard
-legado/                       → arquivos da versão 1 (Supabase), só para consulta
+dist/                         → app já montado (vai no repositório; a Shard não monta nada)
 ```
 
 ## Aviso no WhatsApp do PCD (v2.1.0)
@@ -22,25 +21,24 @@ No cadastro há a chave **Avisar pelo WhatsApp** (desligada por padrão; só lig
 Em **Configurações** (só admin) há o botão *Ligar aviso de todos com telefone*, que mostra quantos cadastros serão ligados antes de confirmar (v2.2.0). O cadastro de evento tem o campo **Horário**, que aparece no lembrete do dia do evento.
 
 ## Publicar na Shard Cloud
-1. A Aplicação é criada a partir deste repositório; o `.shardcloud` já define Node, 512 MB, subdomínio da Shard; o domínio é sistemapcd.efcsys.com (CNAME shardweb.app na Hostinger) e o comando de início (`npm run build (`npm ci` → `npm run build` → `node server.mjs`)(`npm ci` → `npm run build` → `node server.mjs`) node server.mjs`; as ferramentas de build ficam em dependencies porque a Shard instala sem as devDependencies).
-2. Cadastre no painel as variáveis do `.env.example`. `JWT_SECRET` precisa ter 32 caracteres ou mais.
-3. No primeiro boot o servidor cria o schema e, se ainda não houver admin, cria o Admin Master com `MASTER_LOGIN` e `MASTER_SENHA`.
-4. Conferir: `https://sistemapcd.efcsys.com/api/saude` responde `{"ok":true,"versao":"2.x.x"}` e a versão aparece na tela de login.
+1. A Aplicação é criada a partir deste repositório; o `.shardcloud` define Node, 512 MB e o subdomínio; o domínio é sistemapcd.efcsys.com (CNAME shardweb.app na Hostinger).
+2. **A Shard não monta o app (v2.6.0):** o `dist/` vai no repositório e o comando de início é `node --max-semi-space-size=2 server.mjs`. O `.npmrc` (`omit=dev`) faz a Shard instalar só os 5 pacotes do servidor (express, cookie-parser, jsonwebtoken, bcryptjs, pg). Montar na subida chegava a 477 MB de 512.
+3. **Quem muda o código** roda `npm ci --include=dev`, `npm run build` e commita o `dist/` junto. O GitHub confere (CI) se o `dist/` está em dia; o servidor avisa no log se o `dist/versao.txt` for de outra versão.
+4. Cadastre no painel as variáveis do `.env.example`. `JWT_SECRET` precisa ter 32 caracteres ou mais.
+5. No primeiro boot o servidor cria o schema e, se ainda não houver admin, cria o Admin Master com `MASTER_LOGIN` e `MASTER_SENHA`.
+6. Conferir: `https://sistemapcd.efcsys.com/health` (ou `/api/saude`) responde `{"ok":true,"versao":"2.x.x"}` e a versão aparece na tela de login.
 
-## Importar do Supabase antigo
-Com `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` e `SENHA_PROVISORIA` no painel, rode no console da Aplicação:
-```bash
-npm run importar              # dados + fotos + documentos
-npm run importar -- --simular # só conta, não grava
-```
-Pode rodar de novo: tudo é gravado por id, sem duplicar. No fim ele mostra a contagem de cada tabela no Supabase e na Shard. Os usuários entram com a `SENHA_PROVISORIA` e trocam no primeiro acesso (se `SUPABASE_DB_URL` for informado, as senhas antigas continuam valendo). Depois de importar, apague as três variáveis do Supabase.
+## Memória (v2.6.0)
+- Fotos e imagens são lidas do banco em pedaços de 256 KB, por 2 conexões próprias, com ETag (o navegador que já tem a foto recebe 304 sem ler o banco).
+- Em **Configurações → Geral**, o admin vê **Fotos pesadas** (acima de 400 KB, vindas do Base44 sem reduzir) e pode reduzi-las no navegador com a mesma regra das fotos novas (1200 px; imagem de evento 1600 px). A original não fica guardada: baixe o ZIP antes se quiser cópia.
+- Na atualização, o servidor termina os pedidos em andamento antes de sair (até 10 s).
 
 ## Google Drive
 Use o mesmo cliente OAuth do Google Cloud. Em **URIs de redirecionamento autorizados** precisa estar `https://SEU_ENDERECO/api/drive/retorno` (shardweb.app e o domínio próprio). Coloque `GOOGLE_CLIENT_ID` e `GOOGLE_CLIENT_SECRET` no painel. A ligação com a pasta já vem do Supabase na importação; se precisar, reconecte em Configurações.
 
 ## Desenvolvimento
 ```bash
-npm install
+npm ci --include=dev
 npm run build && node --env-file=.env server.mjs   # app + API na porta do .env
 npm run dev                                       # Vite com proxy /api → localhost:3000
 ```

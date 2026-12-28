@@ -25,6 +25,11 @@ pg.types.setTypeParser(1082, (v) => v)
 
 export const pool = new pg.Pool({ ...conexao(process.env.DATABASE_URL), max: 6, options: `-c search_path=${SCHEMA},public` })
 
+// fotos e imagens lidas em pedaços usam só 2 conexões: cada conexão guarda o buffer do maior pedaço que já leu
+const poolArquivos = new pg.Pool({ ...conexao(process.env.DATABASE_URL), max: 2, idleTimeoutMillis: 10_000, options: `-c search_path=${SCHEMA},public` })
+export const qArquivo = async (sql, params) => (await poolArquivos.query(sql, params)).rows
+export const encerrarBanco = () => Promise.all([pool.end(), poolArquivos.end()])
+
 export const q = async (sql, params) => (await pool.query(sql, params)).rows
 export const q1 = async (sql, params) => (await pool.query(sql, params)).rows[0] || null
 

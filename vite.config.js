@@ -15,11 +15,13 @@ export default defineConfig({
     react(),
     // public/404.html não passa pelo Vite: troca %APP_VERSION% depois do build
     {
-      name: 'versao-no-404',
+      name: 'versao-no-dist',
       apply: 'build',
       writeBundle(opts) {
         const f = resolve(opts.dir || 'dist', '404.html')
         if (existsSync(f)) writeFileSync(f, readFileSync(f, 'utf8').replaceAll('%APP_VERSION%', version))
+        // o servidor confere se o dist/ commitado é da mesma versão do package.json
+        writeFileSync(resolve(opts.dir || 'dist', 'versao.txt'), version + '\n')
       },
     },
     VitePWA({
