@@ -3,7 +3,7 @@ import { Users, Search, Pencil, Trash2, Eye, FileText, Phone, FolderOpen, HardDr
 import { useApp } from '../lib/store'
 import { abrirDocumento, linkPastaDrive } from '../lib/drive'
 import { normalizar, soDigitos, dataHora, mascaraTelefone } from '../lib/utils'
-import { Badge, Botao, Card, Confirmar, Foto, Modal, Selecao, Titulo, Vazio, inputCls } from '../components/ui'
+import { Badge, Botao, Card, Confirmar, Foto, Modal, Selecao, Titulo, Vazio, inputCls, useAosPoucos } from '../components/ui'
 import PessoaForm from '../components/PessoaForm'
 
 // Bolinha do WhatsApp: verde = chave ligada; amarela = tem telefone, chave desligada; vermelha = sem telefone.
@@ -23,7 +23,6 @@ export default function Lista() {
   const [busca, setBusca] = useState('')
   const [evento, setEvento] = useState('')
   const [status, setStatus] = useState('')
-  const [limite, setLimite] = useState(60)
   const [editar, setEditar] = useState(null)
   const [ver, setVer] = useState(null)
   const [apagar, setApagar] = useState(null)
@@ -44,6 +43,7 @@ export default function Lista() {
       )
     })
   }, [pessoas, busca, evento, status, eventosAtivosDaPessoa])
+  const [naTela, mais] = useAosPoucos(filtradas, `${busca}|${evento}|${status}`)
 
   return (
     <div>
@@ -52,7 +52,7 @@ export default function Lista() {
         <div className="relative">
           <Search className="absolute left-3 top-2.5 h-4 w-4 text-gray-400" />
           <input className={inputCls + ' pl-9'} placeholder="Buscar por nome, CPF, e-mail, deficiência ou telefone"
-            value={busca} onChange={(e) => { setBusca(e.target.value); setLimite(60) }} />
+            value={busca} onChange={(e) => setBusca(e.target.value)} />
         </div>
         <Selecao value={evento} onChange={(e) => setEvento(e.target.value)}>
           <option value="">Todos os eventos</option>
@@ -73,7 +73,7 @@ export default function Lista() {
 
       <Card className="divide-y divide-gray-100 dark:divide-gray-700">
         {filtradas.length === 0 && <Vazio>Nenhum cadastro encontrado.</Vazio>}
-        {filtradas.slice(0, limite).map((p) => (
+        {naTela.map((p) => (
           <div key={p.id} className="flex items-center gap-3 p-3 sm:p-4">
             <Foto path={p.foto_path} nome={p.nome} onClick={p.foto_path ? () => setFotoGrande(p) : undefined} />
             <div className="min-w-0 flex-1">
@@ -94,11 +94,7 @@ export default function Lista() {
             </div>
           </div>
         ))}
-        {filtradas.length > limite && (
-          <div className="p-3 text-center">
-            <Botao v="secundario" onClick={() => setLimite((l) => l + 100)}>Carregar mais ({filtradas.length - limite})</Botao>
-          </div>
-        )}
+        {mais}
       </Card>
 
       <Modal aberto={!!editar} onFechar={() => setEditar(null)} titulo="Editar cadastro">

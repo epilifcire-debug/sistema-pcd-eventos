@@ -1,11 +1,11 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { Calendar, Plus, Pencil, Trash2, Power, MapPin, Users, ImagePlus } from 'lucide-react'
 import { useApp, contaNoEvento } from '../lib/store'
 import { api, comprimirImagem, urlArquivo } from '../lib/api'
 import { dataBR, hojeSP, cx } from '../lib/utils'
 
 const MESES = ['JAN', 'FEV', 'MAR', 'ABR', 'MAI', 'JUN', 'JUL', 'AGO', 'SET', 'OUT', 'NOV', 'DEZ']
-import { Badge, Botao, Card, Campo, Confirmar, Foto, Modal, Titulo, Vazio, inputCls } from '../components/ui'
+import { Badge, Botao, Card, Campo, Confirmar, Foto, Modal, Titulo, Vazio, inputCls, useAosPoucos } from '../components/ui'
 
 function EventoForm({ evento, onFechar }) {
   const { salvarEvento, avisar } = useApp()
@@ -81,6 +81,11 @@ export default function Eventos() {
   const hoje = hojeSP()
 
   const inscritos = (id) => (inscPorEvento[id] || []).filter(contaNoEvento)
+  const listaInscritos = useMemo(() => (verInscritos ? inscritos(verInscritos.id) : [])
+    .map((i) => ({ i, p: pessoaPorId[i.pessoa_id] }))
+    .filter((x) => x.p)
+    .sort((a, b) => a.p.nome.localeCompare(b.p.nome, 'pt-BR')), [verInscritos, inscPorEvento, pessoaPorId]) // eslint-disable-line react-hooks/exhaustive-deps
+  const [inscritosNaTela, maisInscritos] = useAosPoucos(listaInscritos, verInscritos?.id)
   // ativos e futuros primeiro (por data), depois os encerrados (mais recentes primeiro)
   const ordenados = [...eventos].sort((a, b) => {
     const pa = a.ativo && (!a.data || a.data >= hoje) ? 0 : 1
@@ -144,18 +149,15 @@ export default function Eventos() {
       <Modal aberto={!!verInscritos} onFechar={() => setVerInscritos(null)} titulo={`Inscritos — ${verInscritos?.nome || ''}`}>
         {verInscritos && (
           <div className="divide-y divide-gray-100 dark:divide-gray-700">
-            {inscritos(verInscritos.id).length === 0 && <Vazio>Ninguém inscrito.</Vazio>}
-            {inscritos(verInscritos.id)
-              .map((i) => ({ i, p: pessoaPorId[i.pessoa_id] }))
-              .filter((x) => x.p)
-              .sort((a, b) => a.p.nome.localeCompare(b.p.nome, 'pt-BR'))
-              .map(({ i, p }) => (
+            {listaInscritos.length === 0 && <Vazio>Ninguém inscrito.</Vazio>}
+            {inscritosNaTela.map(({ i, p }) => (
                 <div key={i.id} className="flex items-center gap-3 py-2">
                   <Foto path={p.foto_path} className="h-9 w-9" />
                   <span className="flex-1 truncate text-sm">{p.nome}</span>
                   {i.conferido && <Badge cor="verde">Entrou</Badge>}
                 </div>
               ))}
+            {maisInscritos}
           </div>
         )}
       </Modal>

@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { ClipboardCheck, Shirt, Search, Check, Undo2, Download, WifiOff, CloudOff } from 'lucide-react'
 import { useApp, contaNoEvento } from '../lib/store'
 import { normalizar, soDigitos, dataBR, dataHora, hojeSP, hora, cx } from '../lib/utils'
-import { Badge, Botao, Card, Contador, Foto, Modal, Selecao, Titulo, Vazio, inputCls } from '../components/ui'
+import { Badge, Botao, Card, Contador, Foto, Modal, Selecao, Titulo, Vazio, inputCls, useAosPoucos } from '../components/ui'
 
 // Página única para "Conferidos" (check-in) e "Abadá" (retirada)
 export default function Conferencia({ tipo }) {
@@ -64,6 +64,7 @@ export default function Conferencia({ tipo }) {
       return normalizar(p.nome).includes(t) || (d && p.cpf_digitos?.includes(d))
     })
   }, [lista, busca, filtro, campo])
+  const [naTela, mais] = useAosPoucos(visiveis, `${eventoId}|${busca}|${filtro}|${campo}`)
 
   const feitos = lista.filter((x) => x.i[campo]).length
 
@@ -130,7 +131,7 @@ export default function Conferencia({ tipo }) {
 
       {visiveis.length === 0 && <Card><Vazio>{lista.length ? 'Ninguém com esse nome ou CPF neste evento.' : 'Nenhuma pessoa inscrita neste evento.'}</Vazio></Card>}
       <div className="grid gap-4 md:grid-cols-2">
-        {visiveis.map(({ i, p }) => {
+        {naTela.map(({ i, p }) => {
           const feito = i[campo]
           const corFeito = ehAbada ? 'border-orange-700 text-orange-700 dark:border-orange-300 dark:text-orange-300' : 'border-green-700 text-green-700 dark:border-green-300 dark:text-green-300'
           return (
@@ -172,6 +173,7 @@ export default function Conferencia({ tipo }) {
           )
         })}
       </div>
+      {mais}
 
       <Modal aberto={!!foto} onFechar={() => setFoto(null)} titulo={foto?.nome} largura="max-w-lg">
         {foto && <Foto path={foto.foto_path} className="h-auto w-full !rounded-xl" />}

@@ -31,6 +31,7 @@ Em **Configurações** (só admin) há o botão *Ligar aviso de todos com telefo
 ## Memória (v2.6.0)
 - Fotos e imagens são lidas do banco em pedaços de 256 KB, por 2 conexões próprias, com ETag (o navegador que já tem a foto recebe 304 sem ler o banco).
 - Em **Configurações → Geral**, o admin vê **Fotos pesadas** (acima de 400 KB, vindas do Base44 sem reduzir) e pode reduzi-las no navegador com a mesma regra das fotos novas (1200 px; imagem de evento 1600 px). A original não fica guardada: baixe o ZIP antes se quiser cópia.
+- **Listas de 20 em 20 (v2.6.1):** Cadastros, Conferência, Banco de dados e Inscritos do evento mostram 20 pessoas e só baixam as fotos dessas 20; ao rolar até o fim entram mais 20 (ou no botão Carregar mais). Relatórios e Impressão mostram tudo, porque vão para o papel.
 - Na atualização, o servidor termina os pedidos em andamento antes de sair (até 10 s).
 
 ## Google Drive

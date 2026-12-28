@@ -4,7 +4,7 @@ import { useApp, contaNoEvento } from '../lib/store'
 import { api } from '../lib/api'
 import { chavePessoa } from '../lib/relatorios'
 import { normalizar, soDigitos, dataBR, gerarCSV, baixarArquivo, carimbo, nomeArquivo, cx } from '../lib/utils'
-import { Badge, Botao, Card, Contador, Foto, Modal, Selecao, Titulo, Vazio, inputCls } from '../components/ui'
+import { Badge, Botao, Card, Contador, Foto, Modal, Selecao, Titulo, Vazio, inputCls, useAosPoucos } from '../components/ui'
 
 const arquivoFoto = (l) => `${nomeArquivo(l.nome)}_${soDigitos(l.cpf) || 'SEMCPF'}.jpg`
 
@@ -13,7 +13,6 @@ export default function BancoDeDados() {
   const [sel, setSel] = useState([])
   const [busca, setBusca] = useState('')
   const [foto, setFoto] = useState('todos')
-  const [limite, setLimite] = useState(50)
   const [progresso, setProgresso] = useState(null)
   const [ampliada, setAmpliada] = useState(null)
 
@@ -39,6 +38,7 @@ export default function BancoDeDados() {
     return unicas.filter((l) => (foto === 'todos' || (foto === 'com' ? l.foto_path : !l.foto_path)) &&
       (!t || normalizar(l.nome).includes(t) || (d && soDigitos(l.cpf).includes(d))))
   }, [unicas, busca, foto])
+  const [naTela, mais] = useAosPoucos(filtradas, `${busca}|${foto}|${sel.join(',')}`)
 
   const nomesEventos = (l) => [...l.eventos].map((id) => eventoPorId[id]?.nome).filter(Boolean).join(', ')
   const linhaVinculo = (l) => [l.nome, l.cpf, l.foto_path ? arquivoFoto(l) : '', nomesEventos(l), l.foto_path ? 'Com foto' : 'Sem foto']
@@ -131,7 +131,7 @@ export default function BancoDeDados() {
 
       <Card className="divide-y divide-gray-100 dark:divide-gray-700">
         {filtradas.length === 0 && <Vazio>Ninguém encontrado.</Vazio>}
-        {filtradas.slice(0, limite).map((l) => (
+        {naTela.map((l) => (
           <div key={l.chave} className="flex items-center gap-3 p-3">
             <Foto path={l.foto_path} nome={l.nome} className="h-12 w-12" onClick={l.foto_path ? () => setAmpliada(l) : undefined} />
             <div className="min-w-0 flex-1">
@@ -145,9 +145,7 @@ export default function BancoDeDados() {
             ) : <Badge cor="laranja">Sem foto</Badge>}
           </div>
         ))}
-        {filtradas.length > limite && (
-          <div className="p-3 text-center"><Botao v="secundario" onClick={() => setLimite((x) => x + 50)}>Carregar mais ({filtradas.length - limite})</Botao></div>
-        )}
+        {mais}
       </Card>
 
       <Modal aberto={!!ampliada} onFechar={() => setAmpliada(null)} titulo={ampliada?.nome} largura="max-w-lg">

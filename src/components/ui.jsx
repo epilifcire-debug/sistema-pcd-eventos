@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { X, User, Loader2 } from 'lucide-react'
 import { urlFoto, urlFotoCache } from '../lib/api'
 import { cx } from '../lib/utils'
@@ -128,6 +128,28 @@ export function Foto({ path, nome, className = 'h-12 w-12', onClick }) {
       <User className="h-1/2 w-1/2" />
     </div>
   )
+}
+
+// Lista de 20 em 20: só os 20 primeiros aparecem (e só as fotos deles baixam); quando o fim chega na tela, entram mais 20.
+// `chave` volta para os 20 primeiros quando a busca ou o filtro muda.
+export function useAosPoucos(lista, chave, passo = 20) {
+  const [n, setN] = useState(passo)
+  const fim = useRef(null)
+  useEffect(() => setN(passo), [chave, passo])
+  const falta = lista.length - n
+  useEffect(() => {
+    const el = fim.current
+    if (!el || falta <= 0 || !('IntersectionObserver' in window)) return
+    const obs = new IntersectionObserver(([e]) => e.isIntersecting && setN((x) => x + passo), { rootMargin: '300px' })
+    obs.observe(el)
+    return () => obs.disconnect()
+  }, [falta, passo])
+  const maisBotao = falta > 0 && (
+    <div ref={fim} className="p-3 text-center">
+      <Botao v="secundario" onClick={() => setN((x) => x + passo)}>Carregar mais ({falta})</Botao>
+    </div>
+  )
+  return [lista.slice(0, n), maisBotao]
 }
 
 export const Vazio = ({ children }) => (
