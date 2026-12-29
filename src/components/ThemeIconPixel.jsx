@@ -7,7 +7,7 @@ import './theme-switch-pixel.css'
  * O sol em pixel art se desfaz e se remonta como lua no mesmo lugar (e o contrário).
  */
 
-const STORAGE_KEY = 'tema' // mesma chave do script anti-piscar no index.html
+const STORAGE_KEY = 'tema' // mesma chave do public/tema.js (anti-piscar)
 const GRID = 16
 const C = 7.5
 const COR_CLARO = [29, 28, 34]
@@ -43,6 +43,8 @@ function temaInicialEscuro() {
 
 function aplicarTema(escuro) {
   document.documentElement.classList.toggle('dark', escuro)
+  // cor do topo do celular acompanha o tema do app (as duas tags, clara e escura)
+  document.querySelectorAll('meta[name="theme-color"]').forEach((m) => m.setAttribute('content', escuro ? '#1b1230' : '#ffffff'))
   try { localStorage.setItem(STORAGE_KEY, escuro ? 'dark' : 'light') } catch { /* modo privado */ }
 }
 

@@ -5,7 +5,7 @@ import { calcularPicos, calcularComparativo } from '../lib/relatorios'
 import {
   normalizar, soDigitos, dataBR, dataHora, hora, cpfOculto, gerarCSV, baixarArquivo, carimbo, nomeArquivo, hojeSP, cx,
 } from '../lib/utils'
-import { Badge, Botao, Card, Foto, Selecao, Titulo, Vazio, inputCls } from '../components/ui'
+import { Badge, Botao, Card, Foto, Numero, Selecao, Titulo, Vazio, inputCls } from '../components/ui'
 
 function useEventosOrdenados() {
   const { eventos, inscPorEvento } = useApp()
@@ -165,11 +165,11 @@ function Grafico({ dados }) {
     <div className="flex h-40 items-end gap-0.5 overflow-x-auto pb-6 pt-2">
       {dados.faixas.map((f, n) => (
         <div key={f.inicio} className="group relative flex h-full min-w-[14px] flex-1 flex-col justify-end" title={`${f.rotulo}: ${f.qtd}`}>
-          <span className="mb-0.5 text-center text-[10px] text-gray-500">{f.qtd || ''}</span>
+          <span className="mb-0.5 text-center text-xs text-gray-500">{f.qtd || ''}</span>
           <div className={cx('rounded-t', dados.top.includes(f.inicio) ? 'bg-pink-500' : 'bg-purple-500/70')}
             style={{ height: `${max ? (f.qtd / max) * 85 : 0}%` }} />
           {n % Math.max(1, Math.ceil(dados.faixas.length / 10)) === 0 && (
-            <span className="absolute -bottom-5 left-0 whitespace-nowrap text-[10px] text-gray-400">{f.rotulo.slice(0, 5)}</span>
+            <span className="absolute -bottom-5 left-0 whitespace-nowrap text-xs text-gray-400">{f.rotulo.slice(0, 5)}</span>
           )}
         </div>
       ))}
@@ -203,7 +203,7 @@ function Picos() {
       {!ev ? <Card><Vazio>Selecione um evento.</Vazio></Card> : (
         <>
           <div className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
-            <Card className="p-4"><div className="flex items-center gap-2 text-xs text-gray-500"><Users className="h-4 w-4" />Total confirmado</div><div className="text-2xl font-bold text-purple-600">{dados.total}</div></Card>
+            <Card className="p-4"><div className="flex items-center gap-2 text-xs text-gray-500"><Users className="h-4 w-4" />Total confirmado</div><div className="text-2xl font-bold text-purple-600"><Numero valor={dados.total} /></div></Card>
             <Card className="p-4"><div className="flex items-center gap-2 text-xs text-gray-500"><TrendingUp className="h-4 w-4" />Horário de pico</div><div className="text-lg font-bold text-pink-600">{dados.pico ? dados.pico.rotulo : '—'}</div>{dados.pico && <div className="text-xs text-gray-500">{dados.pico.qtd} confirmações</div>}</Card>
             <Card className="p-4"><div className="flex items-center gap-2 text-xs text-gray-500"><LogIn className="h-4 w-4" />Primeira</div><div className="text-2xl font-bold text-green-600">{dados.primeira ? hora(dados.primeira) : '—'}</div></Card>
             <Card className="p-4"><div className="flex items-center gap-2 text-xs text-gray-500"><LogOutIcon className="h-4 w-4" />Última</div><div className="text-2xl font-bold text-orange-600">{dados.ultima ? hora(dados.ultima) : '—'}</div></Card>

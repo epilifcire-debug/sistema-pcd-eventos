@@ -2,7 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { api, ErroApi } from './api'
 import { hojeSP } from './utils'
 import { driveStatus } from './drive'
-import { listarPacotes, baixarPacote, marcarOffline, aplicarNoPacote, salvarPacote, sincronizar, contarFila, apagarTudo, limparPacotesVencidos } from './offline'
+import { listarPacotes, baixarPacote, marcarOffline, aplicarNoPacote, salvarPacote, sincronizar, contarFila, apagarTudo, limparPacotesVencidos, enxugarPacotes } from './offline'
 
 const PERFIL = 'pcd_perfil'
 const lerPerfilSalvo = () => { try { return JSON.parse(localStorage.getItem(PERFIL)) } catch { return null } }
@@ -22,7 +22,7 @@ export function AppProvider({ children }) {
   const [pessoas, setPessoas] = useState([])
   const [inscricoes, setInscricoes] = useState([])
   const [carregando, setCarregando] = useState(false)
-  const [dadosProntos, setDadosProntos] = useState(false) // 1ª carga terminou: libera a cortina do login
+  const [dadosProntos, setDadosProntos] = useState(false) // 1ª carga terminou: libera a rampa do login
   const [toast, setToast] = useState(null)
   const [recuperacao, setRecuperacao] = useState(false)
   const [drive, setDrive] = useState({ conectado: false })
@@ -30,7 +30,7 @@ export function AppProvider({ children }) {
   const [online, setOnline] = useState(() => navigator.onLine)
   const [pacotes, setPacotes] = useState([])
   const [pendentes, setPendentes] = useState(0)
-  const [virar, setVirar] = useState(null) // transição do login: null | 'saindo' (login na tela esperando a cortina)
+  const [virar, setVirar] = useState(null) // transição do login: null | 'saindo' (login na tela esperando a rampa)
   const toastTimer = useRef(null)
 
   const avisar = useCallback((msg, tipo = 'ok') => {
@@ -131,7 +131,9 @@ export function AppProvider({ children }) {
   // ---------- Offline ----------
   const atualizarPendentes = useCallback(() => contarFila().then(setPendentes).catch(() => {}), [])
   useEffect(() => {
-    limparPacotesVencidos(hojeSP()).catch(() => listarPacotes()).then(setPacotes).catch(() => {})
+    limparPacotesVencidos(hojeSP()).catch(() => listarPacotes())
+      .then(() => enxugarPacotes(lerPerfilSalvo()?.role === 'leitor')) // pacotes antigos guardavam a pessoa inteira
+      .catch(() => listarPacotes()).then(setPacotes).catch(() => {})
     atualizarPendentes()
   }, [atualizarPendentes])
 
@@ -184,6 +186,7 @@ export function AppProvider({ children }) {
       evento: { id: evento.id, nome: evento.nome, data: evento.data, ativo: evento.ativo },
       inscricoes: ins,
       pessoaPorId,
+      portaria: profile?.role === 'leitor',
       baixarFoto: (path) => api.baixarArquivo('fotos', path),
       aoProgredir,
     })
@@ -286,11 +289,13 @@ export function AppProvider({ children }) {
   }
 
   const role = profile?.role
+  // primeira carga ainda a caminho (com internet): as listas mostram esqueleto; a portaria offline usa os pacotes na hora
+  const esperandoDados = !dadosProntos && online && !session?.offline
   const valor = {
     session, profile, role, carregarPerfil, entrar, entrarComCodigo, trocarSenha, aplicarPerfil,
     isAdmin: role === 'admin', isStaff: role === 'admin' || role === 'user', isLeitor: role === 'leitor',
     eventos: evEf, pessoas: peEf, inscricoes: inEf, carregando, recarregar,
-    online, pacotes, pendentes, baixarOffline, sincronizarAgora, sair, virar, setVirar, dadosProntos,
+    online, pacotes, pendentes, baixarOffline, sincronizarAgora, sair, virar, setVirar, dadosProntos, esperandoDados,
     eventoPorId, pessoaPorId, inscPorPessoa, inscPorEvento, eventosAtivosDaPessoa, eventosDisponiveis,
     salvarPessoa, excluirPessoa, marcar, salvarEvento, excluirEvento,
     toast, avisar, recuperacao, setRecuperacao, drive, carregarDrive,

@@ -125,7 +125,7 @@ export default function BancoDeDados() {
       {progresso && (
         <Card className="mb-4 p-4">
           <div className="mb-1 text-sm">Baixando fotos… {progresso.feito}/{progresso.total}</div>
-          <div className="h-2 rounded bg-gray-200 dark:bg-gray-700"><div className="h-2 rounded bg-purple-600 transition-all" style={{ width: `${(progresso.feito / progresso.total) * 100}%` }} /></div>
+          <div className="h-2 rounded bg-gray-200 dark:bg-gray-700"><div className="barra-progresso h-2 rounded bg-purple-600" style={{ transform: `scaleX(${progresso.feito / progresso.total})` }} /></div>
         </Card>
       )}
 

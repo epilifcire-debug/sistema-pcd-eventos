@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#ffffff" />
+  <title>Privacidade · Sistema PCD Eventos</title>
+  <link rel="icon" href="/icon-192.png" />
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; min-height: 100dvh; background: #f4f3f7; color: #1e0b3f; font: 400 16px/1.6 Onest, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+    main { max-width: 720px; margin: 0 auto; padding: max(env(safe-area-inset-top), 24px) 16px 40px; }
+    .ingresso { background: #fff; border: 1px solid #e2dfea; border-radius: 16px; overflow: hidden; }
+    .topo { background: #1e0b3f; color: #fff; padding: 24px; }
+    h1 { margin: 0; font: 700 40px/1 "Big Shoulders Display", "Arial Narrow", sans-serif; }
+    .topo p { margin: 8px 0 0; color: #cbb6fa; font-size: 14px; }
+    .serrilha { border-top: 2px dashed #e2dfea; }
+    .corpo { padding: 8px 24px 24px; }
+    h2 { margin: 24px 0 8px; font: 600 24px/1.2 "Big Shoulders Display", "Arial Narrow", sans-serif; }
+    p, li { color: #4a4360; max-width: 68ch; }
+    ul { padding-left: 20px; }
+    .preencher { background: #fff4e6; color: #7a3b05; border-radius: 4px; padding: 0 4px; }
+    a { color: #5b21d6; }
+    .ass { margin-top: 24px; text-align: center; font-size: 12px; color: #5b5470; }
+    .ass a { color: inherit; text-decoration: none; }
+    @media (prefers-color-scheme: dark) {
+      body { background: #110a22; color: #f3f0fa; } .ingresso { background: #1b1230; border-color: #2f2547; } .serrilha { border-color: #2f2547; }
+      p, li, .ass { color: #b9b2cc; } a { color: #a27bff; } .preencher { background: #3a1b02; color: #ffc98a; } }
+  </style>
+</head>
+<body>
+  <main>
+    <article class="ingresso">
+      <header class="topo">
+        <h1>Privacidade</h1>
+        <p>Sistema PCD Eventos · como cuidamos dos dados de quem tem direito ao acesso PCD</p>
+      </header>
+      <div class="serrilha"></div>
+      <div class="corpo">
+        <h2>Quem cuida dos dados</h2>
+        <p>Responsável (controlador): <span class="preencher">[a preencher pela Point do Ingresso / Augustus Produções: nome, CNPJ e contato]</span>.
+          O sistema é desenvolvido e hospedado pela EFCsys, que segue as instruções do responsável.</p>
+
+        <h2>O que guardamos e para quê</h2>
+        <ul>
+          <li><strong>Nome, CPF, telefone e e-mail</strong>: identificar você e o acompanhante e avisar sobre o evento.</li>
+          <li><strong>Tipo de deficiência, CID e laudo</strong>: conferir o direito ao acesso PCD. São dados sensíveis: só a equipe do credenciamento vê, e a portaria não tem acesso.</li>
+          <li><strong>Foto</strong>: conferir na entrada que é você. A conferência é feita por uma pessoa; não usamos reconhecimento facial automático.</li>
+          <li><strong>Inscrições e entradas</strong>: saber quem está inscrito em cada evento, quem entrou e quem retirou o abadá.</li>
+        </ul>
+
+        <h2>Quem vê</h2>
+        <p>A equipe do credenciamento vê o cadastro completo. A portaria vê só o nome, a foto, o acompanhante e o CPF mascarado (***.456.789-**), e só dos inscritos nos eventos do dia.</p>
+
+        <h2>Para onde os dados vão</h2>
+        <ul>
+          <li><strong>Shard Cloud</strong>: hospedagem e banco de dados <span class="preencher">[confirmar o país dos servidores]</span>.</li>
+          <li><strong>Google Drive</strong>: laudos e fotos de documento, na conta Google da equipe. O Google guarda os arquivos em servidores fora do Brasil.</li>
+          <li><strong>WhatsApp</strong>: avisos do evento no telefone cadastrado, quando a equipe liga os avisos, e o código para a equipe criar ou recuperar a senha.</li>
+        </ul>
+
+        <h2>Por quanto tempo</h2>
+        <p>O cadastro fica guardado para os próximos eventos até você pedir a exclusão. O prazo para apagar laudo e CID depois do evento é <span class="preencher">[a definir pelo responsável]</span>.
+          Nos celulares da portaria, a lista do evento sai sozinha um dia depois do evento ou quando a pessoa sai do sistema.</p>
+
+        <h2>Seus direitos</h2>
+        <p>Você pode pedir para ver, corrigir ou excluir seus dados, e saber com quem eles foram compartilhados. A exclusão apaga o cadastro, a foto e a pasta de documentos no Drive.
+          Fale com <span class="preencher">[canal de contato do responsável]</span>.</p>
+
+        <p class="ass"><a href="/">Voltar ao sistema</a> · <a href="https://www.efcsys.com" target="_blank" rel="noreferrer">by: efcsys</a> · v2.8.0</p>
+      </div>
+    </article>
+  </main>
+</body>
+</html>

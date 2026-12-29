@@ -27,6 +27,9 @@ export const pool = new pg.Pool({ ...conexao(process.env.DATABASE_URL), max: 6, 
 
 // fotos e imagens lidas em pedaços usam só 2 conexões: cada conexão guarda o buffer do maior pedaço que já leu
 const poolArquivos = new pg.Pool({ ...conexao(process.env.DATABASE_URL), max: 2, idleTimeoutMillis: 10_000, options: `-c search_path=${SCHEMA},public` })
+// conexão parada caiu (banco reiniciou, manutenção da Shard): só registra; o pool abre outra no próximo pedido.
+// Sem isto o processo inteiro cai com o erro solto do pg.
+for (const [nome, p] of [['banco', pool], ['arquivos', poolArquivos]]) p.on('error', (e) => console.error(`pool ${nome}: conexão caiu (${e.code || e.message})`))
 export const qArquivo = async (sql, params) => (await poolArquivos.query(sql, params)).rows
 export const encerrarBanco = () => Promise.all([pool.end(), poolArquivos.end()])
 

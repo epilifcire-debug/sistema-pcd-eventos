@@ -124,6 +124,11 @@ export default function PessoaForm({ pessoa, onSalvo }) {
 
   return (
     <form onSubmit={salvar} className="space-y-5">
+      {/* aviso na coleta (LGPD): para que servem os dados, com link para a política */}
+      <p className="rounded-painel border border-gray-200 bg-gray-50 px-3 py-2 text-sm text-gray-600 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-300">
+        Estes dados servem só para conferir o direito ao acesso PCD nos eventos. CID e laudo ficam fora do alcance da portaria.{' '}
+        <a href="/privacidade" target="_blank" rel="noreferrer" className="font-medium text-purple-600 underline dark:text-purple-300">Privacidade</a>
+      </p>
       {/* Foto */}
       <div className="flex items-center gap-4">
         {novaFoto ? (

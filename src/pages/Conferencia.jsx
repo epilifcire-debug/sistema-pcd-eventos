@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
 import { ClipboardCheck, Shirt, Search, Check, Undo2, Download, WifiOff, CloudOff } from 'lucide-react'
 import { useApp, contaNoEvento } from '../lib/store'
-import { normalizar, soDigitos, dataBR, dataHora, hojeSP, hora, cx } from '../lib/utils'
-import { Badge, Botao, Card, Contador, Foto, Modal, Selecao, Titulo, Vazio, inputCls, useAosPoucos } from '../components/ui'
+import { normalizar, soDigitos, dataBR, dataHora, hojeSP, hora, cx, cpfConfere } from '../lib/utils'
+import { Badge, Botao, Card, Contador, Foto, Numero, Modal, Selecao, Titulo, Vazio, inputCls, useAosPoucos } from '../components/ui'
 
 // Página única para "Conferidos" (check-in) e "Abadá" (retirada)
 export default function Conferencia({ tipo }) {
@@ -61,7 +61,7 @@ export default function Conferencia({ tipo }) {
       if (filtro === 'pendentes' && i[campo]) return false
       if (filtro === 'feitos' && !i[campo]) return false
       if (!t) return true
-      return normalizar(p.nome).includes(t) || (d && p.cpf_digitos?.includes(d))
+      return normalizar(p.nome).includes(t) || cpfConfere(p, d)
     })
   }, [lista, busca, filtro, campo])
   const [naTela, mais] = useAosPoucos(visiveis, `${eventoId}|${busca}|${filtro}|${campo}`)
@@ -121,11 +121,11 @@ export default function Conferencia({ tipo }) {
 
       <Card className="mb-4 p-4 sm:px-5">
         <div className="flex items-baseline gap-2">
-          <span className="font-cartaz text-[44px] font-bold leading-[0.9]">{feitos}</span>
+          <span className="font-cartaz text-[44px] font-bold leading-[0.9]"><Numero valor={feitos} /></span>
           <span className="text-base text-gray-500 dark:text-gray-400">de {lista.length} {ehAbada ? 'retiraram o abadá' : 'entraram'}</span>
         </div>
         <div className="mt-2.5 h-2 overflow-hidden rounded bg-gray-200 dark:bg-gray-700">
-          <div className={cx('h-2 rounded transition-all', ehAbada ? 'bg-orange-500' : 'bg-green-500')} style={{ width: `${lista.length ? (feitos / lista.length) * 100 : 0}%` }} />
+          <div className={cx('barra-progresso h-2 rounded', ehAbada ? 'bg-orange-500' : 'bg-green-500')} style={{ transform: `scaleX(${lista.length ? feitos / lista.length : 0})` }} />
         </div>
       </Card>
 

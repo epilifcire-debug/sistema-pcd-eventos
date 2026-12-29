@@ -63,7 +63,7 @@ export default function Calendario() {
                   {evs.slice(0, 2).map((e) => (
                     <div key={e.id} className={cx('mt-0.5 truncate rounded px-1 text-[12px] font-medium', e.ativo ? 'bg-tinta text-white dark:bg-purple-300 dark:text-gray-900' : 'bg-gray-200 text-gray-600 dark:bg-gray-700 dark:text-gray-300')}>{e.nome}</div>
                   ))}
-                  {evs.length > 2 && <div className="text-[10px] text-gray-500">+{evs.length - 2}</div>}
+                  {evs.length > 2 && <div className="text-xs text-gray-500">+{evs.length - 2}</div>}
                 </button>
               )
             })}

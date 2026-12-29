@@ -5,7 +5,7 @@ import {
 } from 'lucide-react'
 import { useApp } from './lib/store'
 import { cx, nomeDeLogin } from './lib/utils'
-import { Botao, Card, Campo } from './components/ui'
+import { Botao, Card, Campo, EsqueletoLista } from './components/ui'
 import Login from './pages/Login'
 import Lista from './pages/Lista'
 import Novo from './pages/Novo'
@@ -19,21 +19,22 @@ import Usuarios from './pages/Usuarios'
 import Configuracoes from './pages/Configuracoes'
 import { NaoEncontrado } from './pages/Estados'
 import ThemeIconPixel from './components/ThemeIconPixel'
-import { cortinaTela } from './lib/cortina'
+import { transicaoTela, abrirApp } from './lib/transicoes-login'
+import { rampa, CORES_RAMPA } from './lib/rampa'
 
 const PaginaConferidos = () => <Conferencia tipo="conferido" />
 const PaginaAbada = () => <Conferencia tipo="abada" />
 
 // Telas (o endereço continua o mesmo de antes: #List, #Conferidos…) agrupadas em 7 itens de menu
 const TELAS = {
-  List: { comp: Lista, pode: (a) => a.isStaff },
+  List: { comp: Lista, dados: true, pode: (a) => a.isStaff },
   New: { comp: Novo, pode: (a) => a.isStaff },
-  Events: { comp: Eventos, pode: (a) => a.isStaff, aba: 'Lista' },
-  Calendar: { comp: Calendario, pode: (a) => a.isStaff, aba: 'Calendário' },
-  Conferidos: { comp: PaginaConferidos, pode: (a) => a.isStaff || (a.isLeitor && a.profile.acesso_conferidos), aba: 'Entrada', offline: true },
-  RetiradaAbada: { comp: PaginaAbada, pode: (a) => a.isStaff || (a.isLeitor && a.profile.acesso_abada), aba: 'Abadá', offline: true },
-  Relatorios: { comp: Relatorios, pode: (a) => a.isStaff, aba: 'Relatórios' },
-  Reports: { comp: Impressao, pode: (a) => a.isStaff, aba: 'Impressão e backup' },
+  Events: { comp: Eventos, dados: true, pode: (a) => a.isStaff, aba: 'Lista' },
+  Calendar: { comp: Calendario, dados: true, pode: (a) => a.isStaff, aba: 'Calendário' },
+  Conferidos: { comp: PaginaConferidos, dados: true, pode: (a) => a.isStaff || (a.isLeitor && a.profile.acesso_conferidos), aba: 'Entrada', offline: true },
+  RetiradaAbada: { comp: PaginaAbada, dados: true, pode: (a) => a.isStaff || (a.isLeitor && a.profile.acesso_abada), aba: 'Abadá', offline: true },
+  Relatorios: { comp: Relatorios, dados: true, pode: (a) => a.isStaff, aba: 'Relatórios' },
+  Reports: { comp: Impressao, dados: true, pode: (a) => a.isStaff, aba: 'Impressão e backup' },
   Usuarios: { comp: Usuarios, pode: (a) => a.isStaff },
   Configuracoes: { comp: Configuracoes, pode: (a) => a.isAdmin, aba: 'Geral' },
   BancoDeDados: { comp: BancoDeDados, pode: (a) => a.isAdmin, aba: 'Banco de dados' },
@@ -78,7 +79,7 @@ function TrocarSenha() {
     }
   }
   return (
-    <div id="app-raiz" className="grid min-h-screen place-items-center bg-gray-100 p-4 dark:bg-gray-900">
+    <div id="app-raiz" className="grid min-h-dvh place-items-center bg-gray-100 p-4 dark:bg-gray-900">
       <Card className="w-full max-w-sm !rounded-ingresso p-7">
         <h1 className="font-cartaz text-[34px] font-bold leading-none">Crie sua nova senha</h1>
         <p className="mb-5 mt-2 text-sm text-gray-500 dark:text-gray-400">Você entrou com uma senha provisória. Escolha a sua para continuar.</p>
@@ -111,7 +112,7 @@ function Assinatura() {
   return (
     <div className="text-center text-xs text-gray-500 dark:text-gray-400">
       <a href="https://www.efcsys.com" target="_blank" rel="noreferrer" className="hover:text-tinta dark:hover:text-white">by: efcsys</a>
-      <span className="mt-0.5 block text-[11px]">v{__APP_VERSION__}</span>
+      <span className="mt-0.5 block text-xs">v{__APP_VERSION__}</span>
     </div>
   )
 }
@@ -137,25 +138,35 @@ export default function App() {
     setMaisAberto(false)
   }, [atualId, hash, desconhecido])
 
-  // cortina: o login fica na tela até o painel estar carregado, as duas folhas fecham,
-  // a serrilha e o selo aparecem, o painel entra por baixo e a cortina abre já nele
+  // rampa: o login fica na tela até o painel estar carregado, a rampa sobe cobrindo tudo,
+  // o painel entra por baixo e a rampa continua subindo para dar passagem
   const mostrarLogin = !session || app.virar === 'saindo'
   const prontoParaEntrar = app.virar === 'saindo' && Boolean(session) && Boolean(profile) &&
     (profile.semPerfil || !profile.ativo || profile.trocar_senha || app.dadosProntos)
   useEffect(() => {
     if (!prontoParaEntrar) return
-    cortinaTela(() => {
+    transicaoTela(rampa, () => {
       window.location.replace('#')
       app.setVirar(null)
-    })
+    }, { cores: CORES_RAMPA })
   }, [prontoParaEntrar]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  if (session === undefined) return <div className="grid min-h-screen place-items-center text-gray-500">Carregando…</div>
+  // abertura já logado (camada #abertura do index.html): abre com a rampa assim que a moldura do painel está na tela,
+  // sem esperar os dados (os esqueletos cobrem essa espera; a portaria sem internet também abre na hora).
+  // Fora do painel (troca de senha, conta sem acesso) a camada sai sem animar.
+  const telaFinal = session === undefined || mostrarLogin || !profile ? null
+    : (profile.semPerfil || !profile.ativo || profile.trocar_senha) ? 'fora' : 'painel'
+  useEffect(() => {
+    if (telaFinal) abrirApp(rampa, { anima: telaFinal === 'painel' })
+  }, [telaFinal])
+
+  // verificando a sessão: a camada da abertura cobre a tela (aparece só se passar de 300 ms)
+  if (session === undefined) return <div className="min-h-dvh bg-gray-100 dark:bg-gray-900" aria-busy="true" />
   if (mostrarLogin) return (<><Login /><Toast /></>)
-  if (!profile) return <div className="grid min-h-screen place-items-center text-gray-500">Carregando perfil…</div>
+  if (!profile) return <div className="min-h-dvh bg-gray-100 dark:bg-gray-900" aria-busy="true" />
   if (profile.semPerfil || !profile.ativo)
     return (
-      <div id="app-raiz" className="grid min-h-screen place-items-center p-4 text-center">
+      <div id="app-raiz" className="grid min-h-dvh place-items-center p-4 text-center">
         <div>
           <p className="mb-4 text-gray-600 dark:text-gray-300">Sua conta não tem acesso ao sistema. Fale com um administrador.</p>
           <Botao v="secundario" onClick={app.sair}>Sair</Botao>
@@ -185,9 +196,9 @@ export default function App() {
   }
 
   return (
-    <div id="app-raiz" className="min-h-screen bg-gray-100 text-tinta dark:bg-gray-900 dark:text-gray-100 lg:flex">
+    <div id="app-raiz" className="min-h-dvh bg-gray-100 text-tinta dark:bg-gray-900 dark:text-gray-100 lg:flex">
       {/* Menu lateral (computador) */}
-      <aside className="no-print sticky top-0 hidden h-screen w-[260px] shrink-0 flex-col gap-5 overflow-y-auto border-r border-gray-200 bg-white px-3.5 py-5 dark:border-gray-700 dark:bg-gray-800 lg:flex">
+      <aside className="no-print sticky top-0 hidden h-dvh w-[260px] shrink-0 flex-col gap-5 overflow-y-auto border-r border-gray-200 bg-white px-3.5 py-5 dark:border-gray-700 dark:bg-gray-800 lg:flex">
         <a href="#" className="flex items-center gap-2.5 px-1.5">
           <img src="./logos/point.png" alt="Point do Ingresso" className="h-12 w-12 object-contain" />
           <span>
@@ -257,7 +268,10 @@ export default function App() {
               ))}
             </div>
           )}
-          {Pagina && <Pagina />}
+          {/* primeira carga a caminho: esqueleto no lugar da lista (menu, abas e topo já prontos) */}
+          {app.esperandoDados && !desconhecido && TELAS[atualId]?.dados
+            ? <><div className="sk mb-6 h-10 w-56" aria-hidden="true" /><EsqueletoLista texto="Carregando cadastros e eventos…" /></>
+            : Pagina && <Pagina />}
           <div className="no-print mt-10 lg:hidden"><Assinatura /></div>
         </main>
       </div>

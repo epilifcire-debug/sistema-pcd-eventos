@@ -89,3 +89,11 @@ e não abre documentos, exclusão apaga foto, documentos e pasta do Drive, lista
 8. Foco no primeiro campo depois de cada troca com `rampa`. `user-select: none` nunca em campo.
 9. `/health` com prazo curto na consulta ao banco (2 s); foto para a portaria com `Cache-Control: private, no-store`.
 10. Máscara do CPF feita no SQL e segura para CPF com menos de 11 dígitos. Ajuda no campo de busca da portaria: "nome ou CPF".
+
+## Feito na branch (29/12)
+- Tudo das seções 1 a 6, com os ajustes dos revisores. Esqueleto mostrado no lugar da tela inteira de dados (menu, topo e abas prontos),
+  e não dentro de cada página; os títulos das páginas aparecem junto com os dados.
+- Achado nos testes: o servidor caía quando o banco derrubava as conexões (erro solto do `pg`). `server/db.mjs` agora só registra e reconecta.
+- Testes: `tests/v280.test.mjs` (CPF mascarado na portaria, equipe com CPF inteiro, busca, pacote enxuto, CSP em relatório, /privacidade,
+  versao.txt sem cache, /health 503 com o banco fora), duas etapas e `teste:offline` passando. Sem navegador aqui: telas não vistas rodando.
+- Fica para depois: foto da portaria sem cache do navegador, limite de tentativas no banco, CSP bloqueando de verdade.

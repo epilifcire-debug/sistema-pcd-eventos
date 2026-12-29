@@ -152,14 +152,58 @@ export function useAosPoucos(lista, chave, passo = 20) {
   return [lista.slice(0, n), maisBotao]
 }
 
+// Esqueleto no formato de uma lista de cartões (foto + duas linhas), enquanto a primeira carga não chega.
+// Só aparece se demorar mais de 150 ms; leitor de tela ouve só o texto.
+export function EsqueletoLista({ linhas = 5, texto = 'Carregando…' }) {
+  const [mostrar, setMostrar] = useState(false)
+  useEffect(() => { const t = setTimeout(() => setMostrar(true), 150); return () => clearTimeout(t) }, [])
+  return (
+    <div aria-busy="true">
+      <span className="sr-only">{texto}</span>
+      {mostrar && (
+        <Card className="divide-y divide-gray-100 dark:divide-gray-700" aria-hidden="true">
+          {Array.from({ length: linhas }, (_, i) => (
+            <div key={i} className="flex items-center gap-3 p-4">
+              <div className="sk h-12 w-12 shrink-0 !rounded-full" />
+              <div className="flex-1 space-y-2"><div className="sk h-4 w-2/5" /><div className="sk h-3 w-1/4" /></div>
+            </div>
+          ))}
+        </Card>
+      )}
+    </div>
+  )
+}
+
 export const Vazio = ({ children }) => (
   <div className="py-12 text-center text-[15px] text-gray-500 dark:text-gray-400">{children}</div>
 )
 
+// Número que rola do valor anterior até o novo em 300 ms (tabular, sem pular de largura).
+// Com "reduzir movimento", ou quando não é número, mostra direto.
+export function Numero({ valor }) {
+  const [mostra, setMostra] = useState(valor)
+  const atual = useRef(valor)
+  useEffect(() => {
+    const de = Number(atual.current), ate = Number(valor)
+    atual.current = valor
+    if (!Number.isFinite(de) || !Number.isFinite(ate) || de === ate || matchMedia('(prefers-reduced-motion: reduce)').matches) return setMostra(valor)
+    let quadro, t0
+    const passo = (agora) => {
+      t0 ??= agora
+      const t = Math.min(1, (agora - t0) / 300)
+      setMostra(Math.round(de + (ate - de) * (1 - (1 - t) ** 3)))
+      if (t < 1) quadro = requestAnimationFrame(passo)
+    }
+    quadro = requestAnimationFrame(passo)
+    return () => cancelAnimationFrame(quadro)
+  }, [valor])
+  return <span className="tabular-nums">{mostra}</span>
+}
+
 export function Contador({ rotulo, valor, cor = 'text-tinta dark:text-white' }) {
   return (
     <Card className="p-4">
-      <div className={cx('font-cartaz text-[40px] font-bold leading-none', cor)}>{valor}</div>
+      <div className={cx('font-cartaz text-[40px] font-bold leading-none', cor)}><Numero valor={valor} /></div>
       <div className="mt-1 text-sm text-gray-500 dark:text-gray-400">{rotulo}</div>
     </Card>
   )

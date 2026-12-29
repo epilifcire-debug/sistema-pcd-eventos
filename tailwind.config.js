@@ -27,4 +27,6 @@ export default {
     },
   },
   plugins: [],
+  // hover só em mouse: no celular o estilo de hover não fica preso depois do toque
+  future: { hoverOnlyWhenSupported: true },
 }

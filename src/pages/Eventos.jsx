@@ -113,7 +113,7 @@ export default function Eventos() {
                 {e.imagem_url && <img src={e.imagem_url} alt="" loading="lazy" className="absolute inset-0 h-full w-full object-cover opacity-25" />}
                 <span className="relative font-cartaz text-[44px] font-bold leading-[0.9]">{dia || '—'}</span>
                 <span className="relative text-[13px] font-semibold tracking-wide">{mes ? MESES[+mes - 1] : 'sem data'}</span>
-                {ano && <span className="relative text-[11px] opacity-80">{ano}</span>}
+                {ano && <span className="relative text-xs opacity-80">{ano}</span>}
               </div>
               <div className="serrilha-v" />
               <div className="flex min-w-0 flex-1 flex-wrap items-center gap-4 px-5 py-4">

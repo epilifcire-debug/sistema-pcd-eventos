@@ -1,7 +1,7 @@
 {
   "name": "sistema-pcd-eventos",
   "private": true,
-  "version": "2.7.0",
+  "version": "2.8.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -9,7 +9,8 @@
     "preview": "vite preview",
     "teste:offline": "node scripts/teste-offline.mjs",
     "start": "node server.mjs",
-    "conferir-dist": "vite build && git diff --exit-code -- dist"
+    "conferir-dist": "vite build && git diff --exit-code -- dist",
+    "teste:v280": "node --test --test-concurrency=1 tests/v280.test.mjs"
   },
   "dependencies": {
     "bcryptjs": "^2.4.3",

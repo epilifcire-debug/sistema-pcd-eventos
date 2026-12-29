@@ -73,15 +73,32 @@ app.use((req, res, next) => {
   res.setHeader('X-Content-Type-Options', 'nosniff')
   res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin')
   res.setHeader('X-Frame-Options', 'DENY')
+  if (req.secure) res.setHeader('Strict-Transport-Security', 'max-age=15552000')
   next()
 })
+
+// CSP (v2.8.0) só nas respostas HTML e, por enquanto, em modo relatório: o navegador avisa no console o que
+// bloquearia, sem bloquear. Depois de conferir no uso real, trocar para Content-Security-Policy numa versão seguinte.
+const CSP = [
+  "default-src 'self'", "script-src 'self'", "style-src 'self' 'unsafe-inline'", "img-src 'self' data: blob:",
+  "font-src 'self'", "connect-src 'self'", "worker-src 'self'", "manifest-src 'self'", "frame-ancestors 'none'",
+  "base-uri 'self'", "form-action 'self' https://accounts.google.com", "object-src 'none'",
+].join('; ')
+const comCsp = (res) => res.setHeader('Content-Security-Policy-Report-Only', CSP)
 
 const api = express.Router()
 api.use(express.json({ limit: '30mb' }))
 // as rotas async passam o erro adiante
 const r = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next)
 
-const saude = r(async (req, res) => { await q('select 1'); res.json({ ok: true, versao: VERSAO }) })
+// saúde: 503 quando o banco não responde em 2 s (a Shard e o aviso de queda enxergam a diferença), sem detalhe do erro
+const saude = async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store')
+  try {
+    await Promise.race([q('select 1'), new Promise((_, nao) => setTimeout(() => nao(new Error('tempo')), 2000))])
+    res.json({ ok: true, versao: VERSAO })
+  } catch { res.status(503).json({ ok: false }) }
+}
 api.get('/saude', saude)
 app.get('/health', saude)
 
@@ -372,9 +389,14 @@ api.post('/codigo/confirmar', r(async (req, res) => {
 }))
 
 // ---------------------------------------------------------------- dados
-// leitor (portaria) recebe só o necessário: nome, CPF, foto e acompanhante dos inscritos em eventos ativos
+// leitor (portaria) recebe só o necessário: nome, CPF mascarado (***.456.789-**), os 6 dígitos do meio para a busca,
+// foto e acompanhante dos inscritos em eventos ativos (LGPD, v2.8.0)
 const SQL_PESSOAS_LEITOR = `
-  select distinct p.id, p.nome, p.cpf, p.cpf_digitos, p.foto_path, p.acompanhante
+  select distinct p.id, p.nome,
+         case when length(p.cpf_digitos) = 11 then '***.' || substr(p.cpf_digitos, 4, 3) || '.' || substr(p.cpf_digitos, 7, 3) || '-**'
+              when p.cpf_digitos <> '' then '***' else '' end as cpf,
+         case when length(p.cpf_digitos) = 11 then substr(p.cpf_digitos, 4, 6) else '' end as cpf_meio,
+         p.foto_path, p.acompanhante
     from pessoas p join inscricoes i on i.pessoa_id = p.id join eventos e on e.id = i.evento_id
    where e.ativo and (e.data is null or e.data >= (now() at time zone 'America/Sao_Paulo')::date - 1)
    order by p.nome`
@@ -819,13 +841,16 @@ app.use(express.static(DIST, {
   index: false,
   setHeaders(res, f) {
     // service worker e index sempre conferidos; o resto tem hash no nome
-    if (/(sw\.js|workbox-.*\.js|index\.html|manifest\.webmanifest|registerSW\.js)$/.test(f)) res.setHeader('Cache-Control', 'no-cache')
+    if (/(sw\.js|workbox-.*\.js|index\.html|manifest\.webmanifest|registerSW\.js|versao\.txt|tema\.js)$/.test(f)) res.setHeader('Cache-Control', 'no-cache')
+    if (f.endsWith('.html')) comCsp(res)
     else if (f.includes(`${path.sep}assets${path.sep}`)) res.setHeader('Cache-Control', 'public, max-age=31536000, immutable')
   },
 }))
-app.get('/', (req, res) => { res.setHeader('Cache-Control', 'no-cache'); res.sendFile(path.join(DIST, 'index.html')) })
+app.get('/', (req, res) => { res.setHeader('Cache-Control', 'no-cache'); comCsp(res); res.sendFile(path.join(DIST, 'index.html')) })
 app.get('/index.html', (req, res) => res.redirect(301, '/'))
-app.use((req, res) => res.status(404).sendFile(path.join(DIST, '404.html')))
+// política de privacidade (LGPD): página pública, fora do app
+app.get('/privacidade', (req, res) => { res.setHeader('Cache-Control', 'no-cache'); comCsp(res); res.sendFile(path.join(DIST, 'privacidade.html')) })
+app.use((req, res) => { comCsp(res); res.status(404).sendFile(path.join(DIST, '404.html')) })
 
 // ---------------------------------------------------------------- início
 async function criarMaster() {

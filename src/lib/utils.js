@@ -108,3 +108,12 @@ export const loginParaEmail = (login) => {
   return l.includes('@') ? l : `${normalizarUsuario(l)}@${DOMINIO_LOGIN}`
 }
 export const nomeDeLogin = (email) => (email || '').endsWith('@' + DOMINIO_LOGIN) ? email.split('@')[0] : email
+
+// Busca por CPF: a equipe tem os 11 dígitos (cpf_digitos); a portaria só os 6 do meio (cpf_meio, LGPD).
+// 11 dígitos digitados conferem o meio; menos que isso procura dentro do que o aparelho tem.
+export function cpfConfere(p, d) {
+  if (!d) return false
+  if (p.cpf_digitos) return p.cpf_digitos.includes(d)
+  if (!p.cpf_meio) return false
+  return d.length === 11 ? d.slice(3, 9) === p.cpf_meio : p.cpf_meio.includes(d)
+}

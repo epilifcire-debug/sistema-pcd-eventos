@@ -149,7 +149,7 @@ export default function Configuracoes() {
             <div>
               <div className="mb-1 text-sm">Enviando… {migrando.feito}/{migrando.total}{migrando.falhas ? ` · ${migrando.falhas} falha(s)` : ''}</div>
               <div className="h-2 rounded bg-gray-200 dark:bg-gray-700">
-                <div className="h-2 rounded bg-purple-600 transition-all" style={{ width: `${(migrando.feito / migrando.total) * 100}%` }} />
+                <div className="barra-progresso h-2 rounded bg-purple-600" style={{ transform: `scaleX(${migrando.feito / migrando.total})` }} />
               </div>
             </div>
           ) : (
@@ -184,7 +184,7 @@ export default function Configuracoes() {
             <div>
               <div className="mb-1 text-sm">Reduzindo… {reduzindo.feito}/{reduzindo.total}{reduzindo.falhas ? ` · ${reduzindo.falhas} falha(s)` : ''}</div>
               <div className="h-2 rounded bg-gray-200 dark:bg-gray-700">
-                <div className="h-2 rounded bg-purple-600 transition-all" style={{ width: `${(reduzindo.feito / reduzindo.total) * 100}%` }} />
+                <div className="barra-progresso h-2 rounded bg-purple-600" style={{ transform: `scaleX(${reduzindo.feito / reduzindo.total})` }} />
               </div>
             </div>
           ) : (

@@ -2,14 +2,39 @@
 <html lang="pt-BR">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <meta name="theme-color" content="#1e0b3f" />
-    <link rel="icon" href="./icon-192.png" />
-    <link rel="apple-touch-icon" href="./icon-192.png" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content" />
+    <meta name="theme-color" media="(prefers-color-scheme: light)" content="#ffffff" />
+    <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#1b1230" />
+    <link rel="icon" href="/icon-192.png" />
+    <link rel="apple-touch-icon" href="/icon-192.png" />
     <title>Sistema PCD Eventos</title>
+    <style>
+      /* Abertura do app já logado (efcsys-skills → efeitos-site → abertura.html), na tinta do Sistema PCD.
+         Só CSS: aparece se passar de 300 ms e oferece "Tentar de novo" aos 10 s mesmo sem JavaScript. */
+      #abertura { --transicao: #1e0b3f; --transicao-borda: #a27bff; --abertura-texto: #fff;
+        position: fixed; inset: 0; z-index: 2147483000; overflow: hidden; visibility: hidden; animation: abertura-mostra 0s .3s forwards; }
+      #abertura .abertura-corpo { position: absolute; inset: 0; z-index: 1; display: grid; place-content: center; justify-items: center; gap: 20px;
+        padding: 24px; background: var(--transicao); color: var(--abertura-texto); font: 500 16px/1.5 Onest, system-ui, sans-serif; text-align: center; }
+      #abertura img { width: min(132px, 40vw); height: auto; padding: 10px; border-radius: 50%; background: #f4f3f7; box-sizing: border-box; animation: abertura-pulsa 1.6s ease-in-out infinite; }
+      #abertura .abertura-nome { margin: 0; font: 700 clamp(32px, 8vw, 52px)/1 "Big Shoulders Display", "Arial Narrow", sans-serif; letter-spacing: .02em; }
+      #abertura .abertura-nome span { display: block; margin-top: 8px; font: 500 13px/1 Onest, system-ui, sans-serif; letter-spacing: .32em; color: #a27bff; }
+      #abertura .abertura-demora { margin: 0; visibility: hidden; animation: abertura-mostra 0s 10s forwards; }
+      #abertura a { display: inline-block; padding: 10px 20px; margin-top: 12px; color: inherit; border: 1px solid; border-radius: 10px; text-decoration: none; }
+      #abertura a:focus-visible { outline: 3px solid var(--transicao-borda); outline-offset: 3px; }
+      @keyframes abertura-mostra { to { visibility: visible; } }
+      @keyframes abertura-pulsa { 50% { opacity: .55; } }
+      @media (prefers-reduced-motion: reduce) { #abertura img { animation: none; } }
+    </style>
   </head>
   <body>
-    <script>try{var t=localStorage.getItem("tema");if(t==="dark"||t==="escuro")document.documentElement.classList.add("dark")}catch(e){}</script>
+    <div id="abertura">
+      <div class="abertura-corpo">
+        <img src="/logos/point.png" alt="Abrindo o Sistema PCD" width="132" height="132" />
+        <p class="abertura-nome">SISTEMA PCD<span>EVENTOS</span></p>
+        <p class="abertura-demora">Está demorando mais que o normal.<br />Confira a internet.<br /><a href="/">Tentar de novo</a></p>
+      </div>
+    </div>
+    <script src="/tema.js"></script>
     <div id="root"></div>
     <script type="module" src="/src/main.jsx"></script>
   </body>

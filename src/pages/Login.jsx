@@ -2,12 +2,13 @@ import { useEffect, useRef, useState } from 'react'
 import { api } from '../lib/api'
 import { useApp } from '../lib/store'
 import { Botao, Campo } from '../components/ui'
-import { transicaoTroca } from '../lib/transicoes-login'
+import { transicaoTroca, abrirApp } from '../lib/transicoes-login'
+import { rampa } from '../lib/rampa'
 import CodigoOtp from '../components/CodigoOtp'
 import { CadastroAutenticador, PassoCodigo } from '../components/DuasEtapas'
 
 // Login no layout do Sistema PCD (design system Point do Ingresso): card-ingresso com serrilha.
-// Entrar ↔ Recuperar acesso troca com a cortina dentro do card; ao entrar, a mesma cortina cobre a tela (App).
+// Entrar ↔ Recuperar acesso troca com a rampa dentro do card; ao entrar, a mesma rampa cobre a tela (App).
 export default function Login() {
   const { avisar, setVirar, entrar, entrarComCodigo, aplicarPerfil } = useApp()
   const [modo, setModo] = useState('entrar')
@@ -23,8 +24,10 @@ export default function Login() {
   const [liberado, setLiberado] = useState(false) // código aceito: aparecem nova senha e confirmar
   const card = useRef(null)
   // a página recarregou no meio das duas etapas (ex.: voltou do autenticador): continua de onde parou
+  // tela de login não é o painel: tira a camada da abertura sem animar
+  useEffect(() => { abrirApp(rampa, { anima: false }) }, [])
   useEffect(() => { api.etapaAberta().then((e) => e && setModo(e)).catch(() => {}) }, [])
-  // código do autenticador certo (ou celular cadastrado): o App faz a cortina e abre o painel
+  // código do autenticador certo (ou celular cadastrado): o App faz a rampa e abre o painel
   const entrouDuasEtapas = (p) => { setVirar('saindo'); aplicarPerfil(p) }
   // senha certa de administrador: falta a segunda etapa
   const irParaEtapa = (r, e) => { setOk(false); setVirar(null); setSenha(''); trocar(r.etapa, e) }
@@ -73,12 +76,19 @@ export default function Login() {
   }
 
   const trocar = (proximo, e) =>
-    transicaoTroca(card.current, { tipo: 'cortina', origem: e, onMeio: () => setModo(proximo) })
+    transicaoTroca(card.current, {
+      tipo: rampa, origem: e,
+      onMeio: () => {
+        setModo(proximo)
+        // foco no primeiro campo do card novo (quem usa teclado ou leitor de tela não fica perdido)
+        requestAnimationFrame(() => card.current?.querySelector('input:not([type=hidden]), button[type=submit]')?.focus({ preventScroll: true }))
+      },
+    })
 
   async function enviar(e) {
     e.preventDefault()
     setOk(true)
-    setVirar('saindo') // login fica na tela até o painel estar carregado; o App faz a cortina
+    setVirar('saindo') // login fica na tela até o painel estar carregado; o App faz a rampa
     try {
       const r = await entrar(login, senha)
       if (r?.etapa) return irParaEtapa(r, e)
@@ -90,7 +100,7 @@ export default function Login() {
   }
 
   return (
-    <div id="login-tela" className="grid min-h-screen place-items-center bg-gray-100 p-4 dark:bg-gray-900">
+    <div id="login-tela" className="grid min-h-dvh place-items-center bg-gray-100 p-4 dark:bg-gray-900">
       <div ref={card} className="relative w-full max-w-[400px] overflow-hidden rounded-ingresso border border-gray-200 bg-white shadow-[0_1px_2px_rgba(30,11,63,0.06)] dark:border-gray-700 dark:bg-gray-800"
         style={{ '--transicao': '#1e0b3f', '--transicao-borda': '#a27bff' }}>
         <div className="flex items-center justify-center gap-5 px-6 pt-7">
@@ -185,7 +195,8 @@ export default function Login() {
 
         <div className="pb-[22px] pt-2 text-center text-xs text-gray-500 dark:text-gray-400">
           <a href="https://www.efcsys.com" target="_blank" rel="noreferrer" className="hover:text-tinta dark:hover:text-white">by: efcsys</a>
-          <span className="mt-0.5 block text-[11px]">v{__APP_VERSION__}</span>
+          <span className="mt-0.5 block text-xs">v{__APP_VERSION__}</span>
+          <a href="/privacidade" className="mt-2 inline-block hover:text-tinta dark:hover:text-white">Privacidade</a>
         </div>
       </div>
     </div>

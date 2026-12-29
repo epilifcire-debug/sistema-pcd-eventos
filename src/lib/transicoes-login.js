@@ -1,8 +1,8 @@
 // Transições de login EFCsys: troca entrar ↔ criar conta dentro do card e entrada no painel em tela cheia.
-// Sem dependência. Cada app usa um tipo diferente (tabela em SKILL.md → "Transições de login").
+// Sem dependência. Cada app tem a própria animação, passada como função em `tipo` (assinaturas.js e SKILL.md → "Transições de login").
 //   await transicaoTroca(card, { tipo: "cortina", onMeio: () => setMode("signup") })
 //   await transicaoTela("cortina", () => navigate({ to: "/app" }))
-// Tipos: onda, cortina, persiana, iris, virar (virar só no card; em tela cheia vira iris).
+// Tipos de base: onda, cortina, persiana, iris, virar (virar só no card; em tela cheia vira iris).
 // Cores: --transicao (corpo) e --transicao-borda (filete) no card ou num ancestral.
 
 export const TIPOS = ["onda", "cortina", "persiana", "iris", "virar"];
@@ -45,6 +45,9 @@ function iris(t, o) {
 }
 
 function forma(tipo, t, d, est) {
+  if (typeof tipo === "function") { // animação própria do app (assinaturas.js): o filete fica um passo à frente ao cobrir e atrás ao abrir
+    return t <= 0.5 ? tipo(clamp((t + d) * 2), false) : tipo(clamp((t - d) * 2 - 1), true);
+  }
   if (tipo === "cortina") return cortina(t + d, t - d);
   if (tipo === "iris") return iris(t + (d ? (t <= 0.5 ? 0.01 : -0.01) : 0), est.origem);
   if (tipo === "persiana") d = 0; // faixas retas: o filete viraria blocos soltos
@@ -86,8 +89,8 @@ function virar(card, onMeio, duracao) {
 export function transicaoTroca(card, { tipo = "onda", onMeio = () => {}, duracao, origem, spread = 0.38 } = {}) {
   if (card.dataset.transicao) return Promise.resolve(false);
   if (matchMedia("(prefers-reduced-motion: reduce)").matches) return Promise.resolve(onMeio()).then(() => true);
-  if (!TIPOS.includes(tipo)) tipo = "onda";
-  card.dataset.transicao = tipo;
+  if (typeof tipo !== "function" && !TIPOS.includes(tipo)) tipo = "onda";
+  card.dataset.transicao = tipo.name || tipo;
   const fim = () => { delete card.dataset.transicao; return true; };
   if (tipo === "virar") return virar(card, onMeio, duracao || 900).finally(fim);
 
@@ -130,4 +133,37 @@ export function transicaoTela(tipo, onMeio, { cores = { corpo: "#000", borda: "#
   tela.style.cssText = `position:fixed;inset:0;z-index:2147483000;pointer-events:none;overflow:hidden;--transicao:${cores.corpo};--transicao-borda:${cores.borda}`;
   document.body.appendChild(tela);
   return transicaoTroca(tela, { tipo: tipo === "virar" ? "iris" : tipo, onMeio, origem }).finally(() => tela.remove());
+}
+
+/**
+ * Abertura do app já logado e ao atualizar a página: tira a camada #abertura (abertura.html) com a segunda metade da
+ * MESMA transição do login. Chamar quando o painel estiver pronto na tela; chamar de novo não faz nada.
+ * { anima: false } quando a pessoa não está logada, a página é pública ou apareceu a tela de erro.
+ */
+export function abrirApp(tipo, { anima = true, duracao = 650 } = {}) {
+  const tela = document.getElementById("abertura");
+  if (!tela || tela.dataset.saindo) return Promise.resolve(false);
+  const apareceu = getComputedStyle(tela).visibility === "visible"; // abriu em menos de 300 ms: nem chegou a mostrar
+  if (!anima || !apareceu || matchMedia("(prefers-reduced-motion: reduce)").matches) { tela.remove(); return Promise.resolve(true); }
+  tela.dataset.saindo = "1";
+  tela.style.pointerEvents = "none"; // a pessoa já pode tocar no painel
+  if (typeof tipo !== "function" && !TIPOS.includes(tipo)) tipo = "onda";
+  if (tipo === "virar") tipo = "iris";
+  const n = tipo === "persiana" ? 7 : 32, lin = Array.from({ length: n }, (_, i) => i / (n - 1));
+  const off = tipo === "persiana" ? lin : rowOffsets(n);
+  const est = { spread: tipo === "persiana" ? 0.5 : 0.38, oa: off, ob: off, origem: { x: 50, y: 50 } };
+  const corpo = tela.querySelector(".abertura-corpo");
+  const borda = camada(tela, "transicao-borda", "--transicao-borda", 0);
+  return new Promise((resolve) => {
+    let t0;
+    requestAnimationFrame(function quadro(agora) {
+      t0 ??= agora;
+      const t = 0.5 + clamp((agora - t0) / duracao) / 2;
+      corpo.style.clipPath = forma(tipo, t, 0, est);
+      borda.style.clipPath = forma(tipo, t, 0.007, est);
+      if (t < 1) return requestAnimationFrame(quadro);
+      tela.remove();
+      resolve(true);
+    });
+  });
 }

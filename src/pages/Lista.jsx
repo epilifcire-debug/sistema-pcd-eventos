@@ -1,8 +1,8 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Users, Search, Pencil, Trash2, Eye, FileText, Phone, FolderOpen, HardDrive } from 'lucide-react'
 import { useApp } from '../lib/store'
 import { abrirDocumento, linkPastaDrive } from '../lib/drive'
-import { normalizar, soDigitos, dataHora, mascaraTelefone } from '../lib/utils'
+import { cx, normalizar, soDigitos, dataHora, mascaraTelefone } from '../lib/utils'
 import { Badge, Botao, Card, Confirmar, Foto, Modal, Selecao, Titulo, Vazio, inputCls, useAosPoucos } from '../components/ui'
 import PessoaForm from '../components/PessoaForm'
 
@@ -44,6 +44,9 @@ export default function Lista() {
     })
   }, [pessoas, busca, evento, status, eventosAtivosDaPessoa])
   const [naTela, mais] = useAosPoucos(filtradas, `${busca}|${evento}|${status}`)
+  // cascata curta só na primeira montagem da lista (busca e filtros trocam sem animar)
+  const [cascata, setCascata] = useState(true)
+  useEffect(() => { const t = setTimeout(() => setCascata(false), 400); return () => clearTimeout(t) }, [])
 
   return (
     <div>
@@ -71,7 +74,7 @@ export default function Lista() {
         ))}
       </div>
 
-      <Card className="divide-y divide-gray-100 dark:divide-gray-700">
+      <Card className={cx('divide-y divide-gray-100 dark:divide-gray-700', cascata && 'cascata')}>
         {filtradas.length === 0 && <Vazio>Nenhum cadastro encontrado.</Vazio>}
         {naTela.map((p) => (
           <div key={p.id} className="flex items-center gap-3 p-3 sm:p-4">

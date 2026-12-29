@@ -13,20 +13,22 @@ export default defineConfig({
   define: { __APP_VERSION__: JSON.stringify(version) },
   plugins: [
     react(),
-    // public/404.html não passa pelo Vite: troca %APP_VERSION% depois do build
+    // public/404.html e privacidade.html não passam pelo Vite: troca %APP_VERSION% depois do build
     {
       name: 'versao-no-dist',
       apply: 'build',
       writeBundle(opts) {
-        const f = resolve(opts.dir || 'dist', '404.html')
-        if (existsSync(f)) writeFileSync(f, readFileSync(f, 'utf8').replaceAll('%APP_VERSION%', version))
+        for (const nome of ['404.html', 'privacidade.html']) {
+          const f = resolve(opts.dir || 'dist', nome)
+          if (existsSync(f)) writeFileSync(f, readFileSync(f, 'utf8').replaceAll('%APP_VERSION%', version))
+        }
         // o servidor confere se o dist/ commitado é da mesma versão do package.json
         writeFileSync(resolve(opts.dir || 'dist', 'versao.txt'), version + '\n')
       },
     },
     VitePWA({
       registerType: 'prompt',
-      includeAssets: ['icon-192.png', 'icon-512.png', 'logos/*.png'],
+      includeAssets: ['icon-192.png', 'icon-512.png', 'logos/*.png', 'tema.js'],
       manifest: {
         name: 'Sistema PCD Eventos',
         short_name: 'PCD Eventos',
@@ -44,7 +46,7 @@ export default defineConfig({
       },
       workbox: {
         navigateFallback: '/index.html',
-        navigateFallbackDenylist: [/^\/api\//],
+        navigateFallbackDenylist: [/^\/api\//, /^\/privacidade/, /^\/health/],
         globPatterns: ['**/*.{js,css,html,png,svg,woff2}'],
         runtimeCaching: [],
       },

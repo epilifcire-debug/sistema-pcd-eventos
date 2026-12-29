@@ -49,12 +49,36 @@ export async function fotoOffline(path) {
   return u
 }
 
+// LGPD (coleta mínima): o pacote guarda só o que a conferência usa. A portaria fica com o CPF mascarado
+// e os 6 dígitos do meio para a busca; a equipe guarda os 11 dígitos. Nada de CID, deficiência, telefone ou observações.
+const soDig = (v) => String(v || '').replace(/\D/g, '')
+export function mascararCpf(cpf) {
+  const d = soDig(cpf)
+  return d.length === 11 ? `***.${d.slice(3, 6)}.${d.slice(6, 9)}-**` : d ? '***' : ''
+}
+export function enxugarPessoa(p, portaria) {
+  const d = p.cpf_digitos || (p.cpf_meio ? '' : soDig(p.cpf))
+  const base = { id: p.id, nome: p.nome, foto_path: p.foto_path || null, acompanhante: p.acompanhante || null }
+  if (portaria || !d) return { ...base, cpf: d ? mascararCpf(d) : p.cpf || '', cpf_meio: p.cpf_meio || (d.length === 11 ? d.slice(3, 9) : '') }
+  return { ...base, cpf: p.cpf, cpf_digitos: d }
+}
+
+// Pacotes baixados antes da v2.8.0 guardavam a pessoa inteira: regrava no formato enxuto (uma vez, ao abrir o app)
+export async function enxugarPacotes(portaria) {
+  const pacotes = await listarPacotes()
+  for (const pac of pacotes) {
+    const novas = pac.pessoas.map((x) => enxugarPessoa(x, portaria))
+    if (JSON.stringify(novas) !== JSON.stringify(pac.pessoas)) await salvarPacote({ ...pac, pessoas: novas })
+  }
+  return listarPacotes()
+}
+
 // Baixa o pacote do evento: dados das pessoas inscritas + fotos de perfil
-export async function baixarPacote({ evento, inscricoes, pessoaPorId, baixarFoto, aoProgredir }) {
+export async function baixarPacote({ evento, inscricoes, pessoaPorId, baixarFoto, aoProgredir, portaria = false }) {
   const pessoas = {}
   for (const i of inscricoes) {
     const p = pessoaPorId[i.pessoa_id]
-    if (p) pessoas[p.id] = p
+    if (p) pessoas[p.id] = enxugarPessoa(p, portaria)
   }
   const comFoto = Object.values(pessoas).filter((p) => p.foto_path)
   const jaTem = new Set(await tx('fotos', 'readonly', (s) => s.getAllKeys()))

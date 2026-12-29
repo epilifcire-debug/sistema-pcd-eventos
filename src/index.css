@@ -3,7 +3,12 @@
 @tailwind components;
 @tailwind utilities;
 
-html { -webkit-tap-highlight-color: transparent; }
+html { -webkit-tap-highlight-color: transparent; -webkit-text-size-adjust: 100%; }
+/* Base de celular (efcsys-skills → ui-ux): toque sem atraso, controle sem seleção de texto e resposta ao toque */
+button, a, [role="button"], summary { touch-action: manipulation; }
+button, [role="button"], summary { user-select: none; -webkit-user-select: none; }
+button, [role="button"], a.btn { transition: transform 100ms ease-out; }
+button:not(:disabled):active, [role="button"]:active, a.btn:active { transform: scale(.97); }
 body { font-family: Onest, system-ui, sans-serif; color: #1e0b3f; background: #f4f3f7; }
 .dark body { color: #f3f0fa; background: #110a22; }
 :focus-visible { outline: 2px solid #5b21d6; outline-offset: 2px; }
@@ -26,7 +31,30 @@ body { overscroll-behavior-y: none; }
 @keyframes entrar { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
 @keyframes subir { from { opacity: 0; transform: translateY(16px); } to { opacity: 1; transform: none; } }
 
+/* Esqueleto: a moldura aparece na hora e só o conteúdo "acende" quando a carga chega */
+.sk { background: rgb(30 11 63 / .07); border-radius: 8px; position: relative; overflow: hidden; }
+.dark .sk { background: rgb(243 240 250 / .08); }
+.sk::after { content: ""; position: absolute; inset: 0; transform: translateX(-100%);
+  background: linear-gradient(90deg, transparent, rgb(255 255 255 / .35), transparent); animation: sk-brilho 1.4s ease-in-out infinite; }
+.dark .sk::after { background: linear-gradient(90deg, transparent, rgb(255 255 255 / .06), transparent); }
+@keyframes sk-brilho { to { transform: translateX(100%); } }
+
+/* 404 e erro: o canhoto do ingresso destaca de leve ao abrir */
+@keyframes destaca { from { transform: none; } to { transform: translateX(-6px) rotate(-1deg); } }
+.ingresso-destaca .canhoto { animation: destaca 300ms ease-out 150ms both; transform-origin: right center; }
+
+/* Cadastros: os primeiros itens entram em cascata curta, só na primeira montagem da lista */
+.cascata > * { animation: subir 200ms ease-out both; }
+.cascata > :nth-child(2) { animation-delay: 30ms; } .cascata > :nth-child(3) { animation-delay: 60ms; }
+.cascata > :nth-child(4) { animation-delay: 90ms; } .cascata > :nth-child(5) { animation-delay: 120ms; }
+.cascata > :nth-child(6) { animation-delay: 150ms; } .cascata > :nth-child(n+7) { animation-delay: 180ms; }
+
+/* Conferência: barra "X de Y conferidos" enche com transform (sem mexer na largura) */
+.barra-progresso { transform-origin: left center; transition: transform 300ms ease-out; }
+
 @media (prefers-reduced-motion: reduce) {
+  .sk::after { display: none; }
+  button:not(:disabled):active, [role="button"]:active, a.btn:active { transform: none; }
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
 
