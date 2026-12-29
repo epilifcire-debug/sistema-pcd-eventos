@@ -26,8 +26,11 @@ Nada de CID, deficiência, telefone, e-mail ou observações no aparelho. Sair d
 - **Google Drive** (documentos) — Google, servidores fora do Brasil (transferência internacional).
 - **WhatsApp** pelo bot da Agenda Point, na própria Shard (código de senha e avisos do evento).
 
+## Quem apaga
+O Admin Master atende os pedidos de acesso, correção e exclusão e faz a exclusão no sistema (Eric, 29/12/2026).
+
 ## Pendências com o controlador
 1. Nome, CNPJ e contato do controlador e do encarregado (DPO) na página `/privacidade`.
 2. Base legal do CID e do laudo.
 3. Prazo para apagar laudo e CID depois do evento.
-4. Canal para o titular pedir acesso, correção e exclusão.
+4. Canal para o titular pedir acesso, correção e exclusão (quem atende é o Admin Master).
