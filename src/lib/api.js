@@ -21,7 +21,13 @@ async function req(caminho, { metodo = 'GET', corpo, cabecalhos, bruto } = {}) {
 
 export const api = {
   // sessão
-  login: (login, senha) => req('/login', { metodo: 'POST', corpo: { login, senha } }),
+  // administrador com duas etapas: a senha certa devolve { etapa: 'codigo' | 'cadastrar' } e ainda não há sessão
+  login: (login, senha) => req('/login', { metodo: 'POST', corpo: { login, senha, etapas: true } }),
+  etapaAberta: () => req('/etapa').then((r) => r.etapa),
+  confirmarEtapa: (codigo) => req('/etapa/confirmar', { metodo: 'POST', corpo: { codigo } }),
+  iniciarDuasEtapas: (corpo = {}) => req('/duas-etapas/iniciar', { metodo: 'POST', corpo }),
+  ativarDuasEtapas: (codigo) => req('/duas-etapas/ativar', { metodo: 'POST', corpo: { codigo } }),
+  duasEtapas: () => req('/duas-etapas'),
   sair: () => req('/sair', { metodo: 'POST' }),
   eu: () => req('/eu'),
   trocarSenha: (senha) => req('/senha', { metodo: 'POST', corpo: { senha } }),

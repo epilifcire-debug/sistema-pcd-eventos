@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { UserCog, Plus, KeyRound, Pencil, Trash2 } from 'lucide-react'
+import { UserCog, Plus, KeyRound, Pencil, Trash2, ShieldOff } from 'lucide-react'
 import { useApp } from '../lib/store'
 import { api } from '../lib/api'
 import { Badge, Botao, Card, Campo, Confirmar, Modal, Selecao, Titulo, Vazio } from '../components/ui'
@@ -80,10 +80,13 @@ export default function Usuarios() {
   const [senha, setSenha] = useState(null)
   const [gerada, setGerada] = useState(null) // senha provisória nova, mostrada uma vez
   const [apagar, setApagar] = useState(null)
+  const [zerar, setZerar] = useState(null)
+  const [cadastrados, setCadastrados] = useState([]) // administradores com o Google Authenticator cadastrado
 
   const carregar = useCallback(async () => {
     try { setLista(await api.usuarios()) } catch (e) { avisar(e.message, 'erro') }
-  }, [avisar])
+    if (isAdmin) api.duasEtapas().then((r) => setCadastrados(r.cadastrados)).catch(() => {})
+  }, [avisar, isAdmin])
   useEffect(() => { carregar() }, [carregar])
 
   // admin mexe em todos; o perfil Usuário só em leitores (e na própria conta)
@@ -104,6 +107,7 @@ export default function Usuarios() {
                 <span className="truncate font-medium">{u.nome || '—'}</span>
                 <Badge cor={u.role === 'admin' ? 'roxo' : u.role === 'leitor' ? 'azul' : 'cinza'}>{PERFIS[u.role]}</Badge>
                 {!u.ativo && <Badge cor="vermelho">Desativado</Badge>}
+                {isAdmin && u.role === 'admin' && <Badge cor={cadastrados.includes(u.id) ? 'verde' : 'cinza'}>{cadastrados.includes(u.id) ? 'Duas etapas' : 'Sem duas etapas'}</Badge>}
                 {u.id === profile.id && <Badge cor="verde">Você</Badge>}
               </div>
               <div className="truncate text-xs text-gray-500">{nomeDeLogin(u.email)}{u.email_contato ? ` · ${u.email_contato}` : ''}</div>
@@ -115,6 +119,9 @@ export default function Usuarios() {
               <div className="flex shrink-0 gap-1">
                 <button title="Editar" onClick={() => setForm(u)} className="grid h-11 w-11 place-items-center rounded-md text-purple-600 hover:bg-purple-50 dark:text-purple-300 dark:hover:bg-gray-700"><Pencil className="h-4 w-4" /></button>
                 <button title="Redefinir senha" onClick={() => setSenha(u)} className="grid h-11 w-11 place-items-center rounded-md text-orange-700 hover:bg-orange-50 dark:text-orange-300 dark:hover:bg-gray-700"><KeyRound className="h-4 w-4" /></button>
+                {isAdmin && u.id !== profile.id && cadastrados.includes(u.id) && (
+                  <button title="Zerar duas etapas" aria-label={`Zerar duas etapas de ${u.nome || nomeDeLogin(u.email)}`} onClick={() => setZerar(u)} className="grid h-11 w-11 place-items-center rounded-md text-red-700 hover:bg-red-50 dark:text-red-300 dark:hover:bg-gray-700"><ShieldOff className="h-4 w-4" /></button>
+                )}
                 {isAdmin && u.id !== profile.id && (
                   <button title="Excluir" onClick={() => setApagar(u)} className="grid h-11 w-11 place-items-center rounded-md text-red-700 hover:bg-red-50 dark:text-red-300 dark:hover:bg-gray-700"><Trash2 className="h-4 w-4" /></button>
                 )}
@@ -167,6 +174,14 @@ export default function Usuarios() {
           </div>
         )}
       </Modal>
+
+      <Confirmar aberto={!!zerar} titulo="Zerar duas etapas" textoSim="Zerar"
+        texto={`Zerar as duas etapas de ${zerar?.nome || nomeDeLogin(zerar?.email)}? Use quando a pessoa perdeu o celular e os códigos de reserva. Ela sai de todos os aparelhos e cadastra o celular de novo no próximo login.`}
+        onNao={() => setZerar(null)}
+        onSim={async () => {
+          try { await chamar({ action: 'reset_2fa', id: zerar.id }); avisar('Duas etapas zeradas'); carregar() } catch (err) { avisar(err.message, 'erro') }
+          setZerar(null)
+        }} />
 
       <Confirmar aberto={!!apagar} titulo="Excluir usuário" textoSim="Excluir usuário"
         texto={`Excluir a conta de ${apagar?.nome || nomeDeLogin(apagar?.email)}? Para só bloquear o acesso, prefira desativar.`}

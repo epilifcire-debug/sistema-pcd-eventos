@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react'
-import { Settings, HardDrive, Link2, Unlink, FolderOpen, UploadCloud, CheckCircle2, MessageCircle, ImageDown } from 'lucide-react'
+import { ShieldCheck, Settings, HardDrive, Link2, Unlink, FolderOpen, UploadCloud, CheckCircle2, MessageCircle, ImageDown } from 'lucide-react'
 import { useApp } from '../lib/store'
 import { api, comprimirImagem } from '../lib/api'
 import { enviarParaDrive, linkPastaDrive } from '../lib/drive'
 import { dataHora } from '../lib/utils'
-import { Badge, Botao, Card, Confirmar, Titulo } from '../components/ui'
+import { Badge, Botao, Campo, Card, Confirmar, Titulo } from '../components/ui'
+import { CadastroAutenticador } from '../components/DuasEtapas'
 
 
 export default function Configuracoes() {
@@ -100,6 +101,8 @@ export default function Configuracoes() {
   return (
     <div>
       <Titulo icone={Settings}>Configurações</Titulo>
+
+      <CartaoDuasEtapas avisar={avisar} />
 
       <Card className="mb-4 p-5">
         <div className="mb-3 flex items-center gap-2 font-semibold">
@@ -211,5 +214,43 @@ export default function Configuracoes() {
           setDesconectar(false)
         }} />
     </div>
+  )
+}
+
+/** Duas etapas do administrador logado: cadastrar ou trocar de celular (pede a senha e, se já houver cadastro, o código atual). */
+function CartaoDuasEtapas({ avisar }) {
+  const [info, setInfo] = useState(null)
+  const [passo, setPasso] = useState('ver') // ver | confirmar | cadastrar
+  const [senha, setSenha] = useState('')
+  const [codigo, setCodigo] = useState('')
+  useEffect(() => { api.duasEtapas().then(setInfo).catch(() => setInfo(null)) }, [])
+  const ativo = !!info?.ativo
+  return (
+    <Card className="mb-4 p-5">
+      <div className="mb-3 flex items-center gap-2 font-semibold"><ShieldCheck className="h-5 w-5 text-purple-600" /> Duas etapas (Google Authenticator)</div>
+      {passo === 'cadastrar' ? (
+        <div className="max-w-sm"><CadastroAutenticador credenciais={{ senha, codigo: ativo ? codigo : undefined }} avisar={avisar} aoFim={() => location.reload()} /></div>
+      ) : (
+        <div className="space-y-3 text-sm">
+          <p className="text-gray-600 dark:text-gray-300">{!info ? 'Carregando…' : ativo
+            ? `Ativo: você entra com a senha e o código do Google Authenticator. Restam ${info.reserva} códigos de reserva.`
+            : 'Ainda não cadastrado. Administradores entram com a senha e com o código do Google Authenticator.'}</p>
+          {passo === 'ver' ? (
+            <Botao v="secundario" disabled={!info} onClick={() => setPasso('confirmar')}>{ativo ? 'Trocar de celular ou gerar códigos novos' : 'Cadastrar o celular'}</Botao>
+          ) : (
+            <form className="max-w-sm space-y-3" onSubmit={(e) => {
+              e.preventDefault()
+              if (!senha) return avisar('Digite a sua senha', 'erro')
+              if (ativo && !codigo) return avisar('Digite o código atual ou um de reserva', 'erro')
+              setPasso('cadastrar')
+            }}>
+              <Campo label="Sua senha" type="password" autoComplete="current-password" value={senha} onChange={(e) => setSenha(e.target.value)} />
+              {ativo && <Campo label="Código atual do autenticador (ou um de reserva)" autoComplete="one-time-code" value={codigo} onChange={(e) => setCodigo(e.target.value)} />}
+              <Botao>Continuar</Botao>
+            </form>
+          )}
+        </div>
+      )}
+    </Card>
   )
 }

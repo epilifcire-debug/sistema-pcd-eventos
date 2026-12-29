@@ -59,9 +59,10 @@ export function AppProvider({ children }) {
   }, [aplicarPerfil])
   useEffect(() => { carregarPerfil() }, [carregarPerfil])
 
+  // devolve o perfil, ou { etapa } quando o administrador ainda precisa do código do autenticador
   const entrar = useCallback(async (login, senha) => {
     const p = await api.login(login, senha)
-    aplicarPerfil(p)
+    if (!p.etapa) aplicarPerfil(p)
     return p
   }, [aplicarPerfil])
 
@@ -69,7 +70,7 @@ export function AppProvider({ children }) {
   // código pelo WhatsApp: confere, grava a senha nova e já entra
   const entrarComCodigo = useCallback(async (login, codigo, senha) => {
     const p = await api.confirmarCodigo(login, codigo, senha)
-    aplicarPerfil(p)
+    if (!p.etapa) aplicarPerfil(p)
     return p
   }, [aplicarPerfil])
 
@@ -286,7 +287,7 @@ export function AppProvider({ children }) {
 
   const role = profile?.role
   const valor = {
-    session, profile, role, carregarPerfil, entrar, entrarComCodigo, trocarSenha,
+    session, profile, role, carregarPerfil, entrar, entrarComCodigo, trocarSenha, aplicarPerfil,
     isAdmin: role === 'admin', isStaff: role === 'admin' || role === 'user', isLeitor: role === 'leitor',
     eventos: evEf, pessoas: peEf, inscricoes: inEf, carregando, recarregar,
     online, pacotes, pendentes, baixarOffline, sincronizarAgora, sair, virar, setVirar, dadosProntos,

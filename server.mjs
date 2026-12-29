@@ -11,8 +11,9 @@ import express from 'express'
 import cookieParser from 'cookie-parser'
 import jwt from 'jsonwebtoken'
 import bcrypt from 'bcryptjs'
-import { q, q1, qArquivo, encerrarBanco, transacao, prepararBanco } from './server/db.mjs'
+import { q, q1, qArquivo, encerrarBanco, transacao, prepararBanco, pool } from './server/db.mjs'
 import * as drive from './server/drive.mjs'
+import { criarDuasEtapas, lerModo, ErroDuasEtapas, ENTRE_DE_NOVO, ERRADO } from './server/duasEtapas.mjs'
 
 const RAIZ = path.dirname(fileURLToPath(import.meta.url))
 const DIST = path.join(RAIZ, 'dist')
@@ -28,6 +29,10 @@ if (SEGREDO.length < 32) {
   process.exit(1)
 }
 const COOKIE = 'pcd_sessao'
+const COOKIE_ETAPA = 'pcd_etapa'
+// Duas etapas (Google Authenticator) para os administradores: docs/projetos/duas-etapas.md
+const de = criarDuasEtapas({ prefixo: '', segredoApp: SEGREDO, emissor: 'Sistema PCD', modo: lerModo(process.env.DUAS_ETAPAS) })
+const ehAdmin = (p) => p?.role === 'admin'
 const DOMINIO_LOGIN = 'pcd.efcsys.com'
 const PRODUCAO = process.env.NODE_ENV === 'production'
 // Senha provisória: aleatória a cada criação/redefinição, vale 48 h e é trocada no primeiro acesso
@@ -81,8 +86,9 @@ api.get('/saude', saude)
 app.get('/health', saude)
 
 // ---------------------------------------------------------------- sessão
-function emitirSessao(res, perfil) {
-  const token = jwt.sign({ sub: perfil.id, v: perfil.sessao_ver }, SEGREDO, { expiresIn: '30d' })
+// duas: a sessão nasceu depois do código do autenticador (vai no token)
+function emitirSessao(res, perfil, duas = false) {
+  const token = jwt.sign({ sub: perfil.id, v: perfil.sessao_ver, ...(duas ? { d: 1 } : {}) }, SEGREDO, { expiresIn: '30d' })
   res.cookie(COOKIE, token, { httpOnly: true, sameSite: 'lax', secure: PRODUCAO, maxAge: 30 * 24 * 3600 * 1000, path: '/' })
 }
 
@@ -91,9 +97,32 @@ async function quem(req) {
   if (!t) return null
   let d
   try { d = jwt.verify(t, SEGREDO) } catch { return null }
-  const p = await q1('select * from profiles where id = $1', [d.sub])
+  const p = await q1(`select p.*, exists (select 1 from duas_etapas x where x.user_id = p.id::text and x.ativo_em is not null) as duas_etapas_ativo
+                      from profiles p where p.id = $1`, [d.sub])
   if (!p || !p.ativo || p.sessao_ver !== d.v) return null
+  // administrador cobrado sem a segunda etapa não tem sessão (toda rota passa por aqui)
+  if (de.cobrado(ehAdmin(p), p.duas_etapas_ativo) && d.d !== 1) return null
+  p.sessao_duas = d.d === 1
   return p
+}
+
+// transação com a conexão do pg (o núcleo das duas etapas usa c.query)
+async function txc(fn) {
+  const c = await pool.connect()
+  try { await c.query('begin'); const r = await fn(c); await c.query('commit'); return r }
+  catch (e) { await c.query('rollback').catch(() => {}); throw e }
+  finally { c.release() }
+}
+const cookieEtapa = (res, token) => res.cookie(COOKIE_ETAPA, token, { httpOnly: true, sameSite: 'lax', secure: PRODUCAO, maxAge: 600e3, path: '/api' })
+const limparEtapa = (res) => res.clearCookie(COOKIE_ETAPA, { path: '/api' })
+/** Senha certa (login ou senha nova pelo código): abre a etapa do autenticador ou já entra. */
+async function depoisDaSenha(req, res, p, aceitaEtapas) {
+  const cadastrado = await de.cadastrado(pool, p.id)
+  if (!de.cobrado(ehAdmin(p), cadastrado)) { emitirSessao(res, p); return res.json(semSenha(p)) }
+  if (!aceitaEtapas) erro('Feche e abra o app de novo para atualizar antes de entrar.', 403) // PWA antigo sem a tela do código
+  const etapa = cadastrado ? 'codigo' : 'cadastrar'
+  cookieEtapa(res, await txc((c) => de.novaEtapa(c, p.id, etapa)))
+  res.json({ etapa })
 }
 
 // precisa estar logado (e já ter trocado a senha provisória, salvo `livre`)
@@ -149,12 +178,12 @@ api.post('/login', r(async (req, res) => {
     erro('Sua senha provisória venceu. Use "Criar ou recuperar senha" ou peça uma nova ao administrador.', 403)
   }
   tentativas.delete(chave)
-  emitirSessao(res, p)
-  res.json(semSenha(p))
+  await depoisDaSenha(req, res, p, req.body?.etapas === true)
 }))
 
 api.post('/sair', (req, res) => {
   res.clearCookie(COOKIE, { path: '/' })
+  limparEtapa(res)
   res.json({ ok: true })
 })
 
@@ -165,8 +194,74 @@ api.post('/senha', logado({ livre: true }), r(async (req, res) => {
   if (nova.length < 6) erro('A senha precisa ter pelo menos 6 caracteres')
   const hash = await bcrypt.hash(nova, 10)
   const p = await q1('update profiles set senha_hash = $2, trocar_senha = false, senha_expira_em = null, sessao_ver = sessao_ver + 1 where id = $1 returning *', [req.eu.id, hash])
-  emitirSessao(res, p) // sessões em outros aparelhos caem; esta continua
+  emitirSessao(res, p, req.eu.sessao_duas) // sessões em outros aparelhos caem; esta continua
   res.json(semSenha(p))
+}))
+
+// ---------------------------------------------------------------- duas etapas (Google Authenticator) dos administradores
+const lerEtapaCookie = (c, req, tipo) => de.lerEtapa(c, req.cookies?.[COOKIE_ETAPA], tipo)
+// a página recarregou no meio (ex.: voltou do autenticador): qual etapa este aparelho tem aberta
+api.get('/etapa', r(async (req, res) => {
+  const etapa = await txc(async (c) => ((await lerEtapaCookie(c, req, 'codigo')) ? 'codigo' : (await lerEtapaCookie(c, req, 'cadastrar')) ? 'cadastrar' : null))
+  res.json({ etapa })
+}))
+api.post('/etapa/confirmar', r(async (req, res) => {
+  const id = await txc(async (c) => {
+    const e = await lerEtapaCookie(c, req, 'codigo')
+    if (!e) erro(ENTRE_DE_NOVO)
+    if (!(await de.segundaEtapa(c, e.user_id, req.body?.codigo))) { await de.errouEtapa(c, e); return null }
+    await de.fecharEtapa(c, e)
+    return e.user_id
+  })
+  if (!id) erro(ERRADO)
+  const p = await q1('select * from profiles where id = $1 and ativo', [id])
+  if (!p) erro(ENTRE_DE_NOVO)
+  limparEtapa(res)
+  emitirSessao(res, p, true)
+  res.json(semSenha(p))
+}))
+// quem cadastra: a etapa "cadastrar" aberta depois da senha, ou o administrador logado (Configurações, com a senha)
+async function quemCadastra(c, req) {
+  const e = await lerEtapaCookie(c, req, 'cadastrar')
+  if (e) return { id: e.user_id, de: e.token_hash, etapa: e }
+  const p = await quem(req)
+  if (!p) erro('Sua sessão terminou. Entre de novo.', 401)
+  if (!ehAdmin(p)) erro('sem permissão', 403)
+  return { id: p.id, de: null, perfil: p }
+}
+api.post('/duas-etapas/iniciar', r(async (req, res) => {
+  const b = req.body || {}
+  const qr = await txc(async (c) => {
+    const x = await quemCadastra(c, req)
+    if (!x.de) {
+      const chave = `${req.ip}|${x.perfil.email}`
+      if (bloqueado(chave) || bloqueado(x.perfil.email, 20)) erro('Muitas tentativas. Espere 15 minutos e tente de novo.', 429)
+      if (!(await bcrypt.compare(String(b.senha || ''), x.perfil.senha_hash || ''))) { contarErro(chave); contarErro(x.perfil.email); return 'senha' }
+    }
+    const p = x.perfil ?? await q1('select email from profiles where id = $1', [x.id])
+    return de.iniciar(c, x.id, p.email.replace(`@${DOMINIO_LOGIN}`, ''), { de: x.de, codigoAtual: b.codigo })
+  })
+  if (qr === 'senha') erro('Senha incorreta')
+  if (!qr) erro(ERRADO)
+  res.json(qr)
+}))
+api.post('/duas-etapas/ativar', r(async (req, res) => {
+  const r2 = await txc(async (c) => {
+    const x = await quemCadastra(c, req)
+    const reserva = await de.ativar(c, x.id, x.de, req.body?.codigo)
+    if (!reserva) { if (x.etapa) await de.errouEtapa(c, x.etapa); return null }
+    // as outras sessões da pessoa caem; quem ativou entra com uma nova
+    const { rows } = await c.query('update profiles set sessao_ver = sessao_ver + 1 where id = $1 returning *', [x.id])
+    return { reserva, p: rows[0] }
+  })
+  if (!r2) erro(ERRADO)
+  limparEtapa(res)
+  emitirSessao(res, r2.p, true)
+  res.json({ reserva: r2.reserva, perfil: semSenha(r2.p) })
+}))
+api.get('/duas-etapas', admin, r(async (req, res) => {
+  // o admin vê quem já cadastrou, para saber quando dá para ligar a exigência
+  res.json({ ...(await de.resumo(pool, req.eu.id)), cadastrados: await de.cadastrados(pool) })
 }))
 
 // ---------------------------------------------------------------- código pelo WhatsApp (criar ou recuperar a senha)
@@ -271,8 +366,7 @@ api.post('/codigo/confirmar', r(async (req, res) => {
                          where id = $1 returning *`, [p.id, hash])
     return x
   })
-  emitirSessao(res, perfil) // já entra no sistema
-  res.json(semSenha(perfil))
+  await depoisDaSenha(req, res, perfil, true) // já entra no sistema (administrador ainda passa pelo código do autenticador)
 }))
 
 // ---------------------------------------------------------------- dados
@@ -602,6 +696,19 @@ api.post('/usuarios', staff, r(async (req, res) => {
     return res.json({ ok: true, ...(await codigoOuProvisoria(b.id, x?.whatsapp, senha)) })
   }
 
+  // administrador perdeu o celular e os códigos de reserva: outro admin apaga o cadastro do autenticador
+  if (b.action === 'reset_2fa') {
+    if (me.role !== 'admin') erro('somente admin zera as duas etapas', 403)
+    if (b.id === me.id) erro('Para trocar o seu celular, use Configurações > Duas etapas')
+    await podeMexer(b.id)
+    await txc(async (c) => {
+      await de.zerar(c, b.id)
+      await c.query('update profiles set sessao_ver = sessao_ver + 1 where id = $1', [b.id])
+    })
+    console.log('duas_etapas_zeradas', { por: me.id, de: b.id })
+    return res.json({ ok: true })
+  }
+
   if (b.action === 'delete') {
     if (me.role !== 'admin') erro('somente admin exclui usuários', 403)
     if (b.id === me.id) erro('você não pode excluir a própria conta')
@@ -697,7 +804,7 @@ api.get('/drive/pasta/:id', staff, r(async (req, res) => {
 // ---------------------------------------------------------------- erros da API
 api.use((req, res) => res.status(404).json({ error: 'rota não encontrada' }))
 api.use((e, req, res, next) => { // eslint-disable-line no-unused-vars
-  if (e instanceof ErroApp) return res.status(e.status).json({ error: e.message })
+  if (e instanceof ErroApp || e instanceof ErroDuasEtapas) return res.status(e.status).json({ error: e.message })
   if (e.type === 'entity.too.large') return res.status(413).json({ error: 'Arquivo grande demais (máximo 25 MB).' })
   console.error('Erro na API:', e)
   res.status(500).json({ error: 'Erro no servidor. Tente de novo em instantes.' })
@@ -733,6 +840,7 @@ async function criarMaster() {
 }
 
 await prepararBanco()
+await pool.query(de.ddl) // tabelas das duas etapas (idempotente)
 await criarMaster()
 // limpeza diária das inscrições de eventos que já passaram (04:00 em Brasília ≈ a cada 24h)
 setInterval(() => q('select cancelar_inscricoes_expiradas()').catch((e) => console.error('expiradas:', e.message)), 6 * 3600e3)

@@ -1,14 +1,15 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { api } from '../lib/api'
 import { useApp } from '../lib/store'
 import { Botao, Campo } from '../components/ui'
 import { transicaoTroca } from '../lib/transicoes-login'
 import CodigoOtp from '../components/CodigoOtp'
+import { CadastroAutenticador, PassoCodigo } from '../components/DuasEtapas'
 
 // Login no layout do Sistema PCD (design system Point do Ingresso): card-ingresso com serrilha.
 // Entrar ↔ Recuperar acesso troca com a cortina dentro do card; ao entrar, a mesma cortina cobre a tela (App).
 export default function Login() {
-  const { avisar, setVirar, entrar, entrarComCodigo } = useApp()
+  const { avisar, setVirar, entrar, entrarComCodigo, aplicarPerfil } = useApp()
   const [modo, setModo] = useState('entrar')
   const [login, setLogin] = useState('')
   const [senha, setSenha] = useState('')
@@ -21,6 +22,12 @@ export default function Login() {
   const [estadoOtp, setEstadoOtp] = useState('digitando') // digitando | conferindo | erro | ok
   const [liberado, setLiberado] = useState(false) // código aceito: aparecem nova senha e confirmar
   const card = useRef(null)
+  // a página recarregou no meio das duas etapas (ex.: voltou do autenticador): continua de onde parou
+  useEffect(() => { api.etapaAberta().then((e) => e && setModo(e)).catch(() => {}) }, [])
+  // código do autenticador certo (ou celular cadastrado): o App faz a cortina e abre o painel
+  const entrouDuasEtapas = (p) => { setVirar('saindo'); aplicarPerfil(p) }
+  // senha certa de administrador: falta a segunda etapa
+  const irParaEtapa = (r, e) => { setOk(false); setVirar(null); setSenha(''); trocar(r.etapa, e) }
 
   // 6º número digitado: confere na hora (sem gastar o código) e anima o resultado
   async function mudarCodigo(v) {
@@ -56,7 +63,8 @@ export default function Login() {
     setOk(true)
     setVirar('saindo')
     try {
-      await entrarComCodigo(login, codigo, nova)
+      const r = await entrarComCodigo(login, codigo, nova)
+      if (r?.etapa) return irParaEtapa(r) // senha nova não pula o código do autenticador
     } catch (err) {
       setOk(false)
       setVirar(null)
@@ -72,7 +80,8 @@ export default function Login() {
     setOk(true)
     setVirar('saindo') // login fica na tela até o painel estar carregado; o App faz a cortina
     try {
-      await entrar(login, senha)
+      const r = await entrar(login, senha)
+      if (r?.etapa) return irParaEtapa(r, e)
     } catch (err) {
       setOk(false)
       setVirar(null)
@@ -109,6 +118,19 @@ export default function Login() {
               Criar ou recuperar senha
             </button>
           </form>
+        ) : modo === 'codigo' || modo === 'cadastrar' ? (
+          <div className="space-y-4 px-7 pb-2 pt-[18px]">
+            <h1 className="font-cartaz text-[40px] font-bold leading-none">{modo === 'codigo' ? 'Duas etapas' : 'Proteja sua conta'}</h1>
+            {modo === 'codigo' ? <PassoCodigo aoEntrar={entrouDuasEtapas} avisar={avisar} /> : (
+              <>
+                <p className="text-sm leading-relaxed text-gray-500 dark:text-gray-400">Administradores entram com a senha e com o código do Google Authenticator. Cadastre o seu celular agora: leva um minuto.</p>
+                <CadastroAutenticador aoFim={entrouDuasEtapas} avisar={avisar} />
+              </>
+            )}
+            <button type="button" onClick={(e) => trocar('entrar', e)} className="min-h-[44px] w-full text-sm text-gray-500 hover:underline dark:text-gray-400">
+              Voltar para o login
+            </button>
+          </div>
         ) : (
           <form onSubmit={liberado ? salvarNova : enviado ? (e) => e.preventDefault() : pedirCodigo} className="space-y-4 px-7 pb-2 pt-[18px]">
             <div>
