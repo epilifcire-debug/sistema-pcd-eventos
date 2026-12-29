@@ -225,11 +225,12 @@ function CartaoDuasEtapas({ avisar }) {
   const [codigo, setCodigo] = useState('')
   useEffect(() => { api.duasEtapas().then(setInfo).catch(() => setInfo(null)) }, [])
   const ativo = !!info?.ativo
+  const pedeCodigo = ativo && info?.modo !== 'desligada' // desligada: a senha basta para cadastrar outro celular
   return (
     <Card className="mb-4 p-5">
       <div className="mb-3 flex items-center gap-2 font-semibold"><ShieldCheck className="h-5 w-5 text-purple-600" /> Duas etapas (Google Authenticator)</div>
       {passo === 'cadastrar' ? (
-        <div className="max-w-sm"><CadastroAutenticador credenciais={{ senha, codigo: ativo ? codigo : undefined }} avisar={avisar} aoFim={() => location.reload()} /></div>
+        <div className="max-w-sm"><CadastroAutenticador credenciais={{ senha, codigo: pedeCodigo ? codigo : undefined }} avisar={avisar} aoFim={() => location.reload()} aoVoltar={() => setPasso('confirmar')} /></div>
       ) : (
         <div className="space-y-3 text-sm">
           <p className="text-gray-600 dark:text-gray-300">{!info ? 'Carregando…' : ativo
@@ -241,11 +242,11 @@ function CartaoDuasEtapas({ avisar }) {
             <form className="max-w-sm space-y-3" onSubmit={(e) => {
               e.preventDefault()
               if (!senha) return avisar('Digite a sua senha', 'erro')
-              if (ativo && !codigo) return avisar('Digite o código atual ou um de reserva', 'erro')
+              if (pedeCodigo && !codigo) return avisar('Digite o código atual ou um de reserva', 'erro')
               setPasso('cadastrar')
             }}>
               <Campo label="Sua senha" type="password" autoComplete="current-password" value={senha} onChange={(e) => setSenha(e.target.value)} />
-              {ativo && <Campo label="Código atual do autenticador (ou um de reserva)" autoComplete="one-time-code" value={codigo} onChange={(e) => setCodigo(e.target.value)} />}
+              {pedeCodigo && <Campo label="Código atual do autenticador (ou um de reserva)" autoComplete="one-time-code" value={codigo} onChange={(e) => setCodigo(e.target.value)} />}
               <Botao>Continuar</Botao>
             </form>
           )}

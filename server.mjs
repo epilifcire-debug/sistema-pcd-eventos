@@ -194,6 +194,7 @@ api.post('/senha', logado({ livre: true }), r(async (req, res) => {
   if (nova.length < 6) erro('A senha precisa ter pelo menos 6 caracteres')
   const hash = await bcrypt.hash(nova, 10)
   const p = await q1('update profiles set senha_hash = $2, trocar_senha = false, senha_expira_em = null, sessao_ver = sessao_ver + 1 where id = $1 returning *', [req.eu.id, hash])
+  await de.limparEtapas(pool, req.eu.id) // etapas abertas com a senha antiga deixam de valer
   emitirSessao(res, p, req.eu.sessao_duas) // sessões em outros aparelhos caem; esta continua
   res.json(semSenha(p))
 }))
@@ -364,6 +365,7 @@ api.post('/codigo/confirmar', r(async (req, res) => {
     await t('update codigos_senha set usado = true where id = $1', [c.id])
     const [x] = await t(`update profiles set senha_hash = $2, trocar_senha = false, senha_expira_em = null, sessao_ver = sessao_ver + 1
                          where id = $1 returning *`, [p.id, hash])
+    await t('delete from etapas_pendentes where user_id = $1', [String(p.id)]) // etapas abertas com a senha antiga deixam de valer
     return x
   })
   await depoisDaSenha(req, res, perfil, true) // já entra no sistema (administrador ainda passa pelo código do autenticador)
@@ -693,6 +695,7 @@ api.post('/usuarios', staff, r(async (req, res) => {
     const hash = await bcrypt.hash(senha, 10)
     const x = await q1(`update profiles set senha_hash = $2, trocar_senha = true, senha_expira_em = $3, sessao_ver = sessao_ver + 1
                         where id = $1 returning whatsapp`, [b.id, hash, new Date(Date.now() + VALIDADE_PROVISORIA)])
+    await de.limparEtapas(pool, b.id)
     return res.json({ ok: true, ...(await codigoOuProvisoria(b.id, x?.whatsapp, senha)) })
   }
 

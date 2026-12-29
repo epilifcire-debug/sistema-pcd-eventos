@@ -67,7 +67,7 @@ export function CodigosReserva({ codigos, aoFim }) {
 }
 
 /** Cadastro do celular. Logo depois da senha sem nada; em Configurações, `credenciais` traz a senha (e o código atual). aoFim(perfil). */
-export function CadastroAutenticador({ credenciais, aoFim, avisar }) {
+export function CadastroAutenticador({ credenciais, aoFim, avisar, aoVoltar }) {
   const [qr, setQr] = useState(null)
   const [falha, setFalha] = useState('')
   const [codigo, setCodigo] = useState('')
@@ -90,7 +90,9 @@ export function CadastroAutenticador({ credenciais, aoFim, avisar }) {
     catch (err) { setEstado('erro'); avisar(err.message, 'erro'); setTimeout(() => setCodigo(''), 380) }
   }
   if (fim) return <CodigosReserva codigos={fim.reserva} aoFim={() => aoFim(fim.perfil)} />
-  if (!qr) return falha ? <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-700 dark:bg-red-900/30 dark:text-red-200">{falha}</p> : <p className="text-sm text-gray-500">Preparando o QR…</p>
+  if (!qr) return falha
+    ? <div className="space-y-3"><p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-700 dark:bg-red-900/30 dark:text-red-200">{falha}</p>{aoVoltar && <Botao v="secundario" type="button" onClick={aoVoltar}>Voltar e tentar de novo</Botao>}</div>
+    : <p className="text-sm text-gray-500">Preparando o QR…</p>
   return (
     <div className="space-y-3">
       <ol className="list-decimal space-y-1 pl-5 text-sm text-gray-600 dark:text-gray-300">
