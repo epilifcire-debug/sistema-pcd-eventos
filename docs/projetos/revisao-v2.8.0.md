@@ -71,3 +71,21 @@ e não abre documentos, exclusão apaga foto, documentos e pasta do Drive, lista
 - Abertura presa: CSS mostra "Tentar de novo" aos 10 s; `abrirApp` também é chamado na tela de erro.
 - CPF mascarado muda o que a portaria vê: busca por CPF inteiro continua achando a pessoa (teste automático).
 - Volta: a main não muda até o sim; depois, redeploy do commit anterior na Shard.
+
+## Ajustes depois dos 3 revisores (todos bloquearam; corrigido no plano)
+1. **Abertura não espera os dados.** `abrirApp(rampa)` assim que há sessão, perfil e a moldura do painel montada (inclusive sessão offline da portaria).
+   A espera dos dados fica com os esqueletos: Cadastros, Conferência, Relatórios, Eventos e Calendário (tudo que vem da mesma carga).
+2. **Pacotes offline antigos.** Ao abrir o app, os pacotes já guardados são regravados só com os campos da conferência
+   (id, nome, cpf, cpf_digitos ou cpf_meio, foto_path, acompanhante); para a portaria, CPF mascarado, `cpf_meio` e sem `cpf_digitos`.
+   Pacotes novos já nascem assim, para qualquer perfil. A busca usa `cpf_meio` quando existir e `cpf_digitos` quando não.
+   Celulares da portaria com o JS antigo deixam de achar por CPF (nome continua) até aceitar a atualização: publicar com folga antes do próximo evento.
+3. **CSP em modo só relatório** (`Content-Security-Policy-Report-Only`) nesta versão, só nas respostas HTML (`/`, `index.html`, `404.html`, `/privacidade`),
+   para não deixar PDF de laudo em branco nem travar a portaria. Bloquear de verdade numa versão seguinte, depois de conferir o console. HSTS de 180 dias sem subdomínios.
+   "Tentar de novo" da abertura é link `<a href="/">`, sem script inline.
+4. **/privacidade fora do fallback do service worker** (`navigateFallbackDenylist`) e servida por rota própria no servidor.
+5. **Imagens de evento de fora**: conferir no banco antes de ativar a CSP de verdade.
+6. Contadores partem do valor anterior e duram 300 ms; cascata com `min(i, 6) × 30 ms` só na primeira montagem da lista.
+7. `theme-color`: `/tema.js` (síncrono) e o botão de tema trocam o conteúdo das duas tags.
+8. Foco no primeiro campo depois de cada troca com `rampa`. `user-select: none` nunca em campo.
+9. `/health` com prazo curto na consulta ao banco (2 s); foto para a portaria com `Cache-Control: private, no-store`.
+10. Máscara do CPF feita no SQL e segura para CPF com menos de 11 dígitos. Ajuda no campo de busca da portaria: "nome ou CPF".
